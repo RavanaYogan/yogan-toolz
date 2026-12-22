@@ -63,7 +63,7 @@ export default function CompletedState({
   const previewableAudio =
     !still && PREVIEWABLE_AUDIO.some((suffix) => name.endsWith(suffix));
   const checkerboard = ALPHA_CAPABLE.some((suffix) => name.endsWith(suffix));
-  const output = previewUrl(result.result_id, result.download_token);
+  const output = result.local_url ?? previewUrl(result.result_id, result.download_token);
 
   return (
     <div className="glass rise overflow-hidden p-10 text-center">
@@ -157,7 +157,8 @@ export default function CompletedState({
 
       <div className="mt-8 flex flex-col items-center gap-3">
         <a
-          href={downloadUrl(result.result_id, result.download_token)}
+          href={result.local_url ?? downloadUrl(result.result_id, result.download_token)}
+          download={result.local_url ? result.filename : undefined}
           className="btn-liquid flex w-full max-w-xs items-center justify-center gap-2 px-8 py-4 font-semibold"
         >
           <Download size={18} aria-hidden />
