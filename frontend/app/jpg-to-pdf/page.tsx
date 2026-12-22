@@ -4,10 +4,12 @@ import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
+import UploadStatus from "@/components/UploadStatus";
 import UploadZone from "@/components/UploadZone";
 import { Field, RadioRow } from "@/components/ui";
-import { ApiError, runTool, uploadMany, uploadStatus } from "@/lib/api";
+import { ApiError, runTool } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/tiff,image/bmp,image/heic,image/heif,.heic,.heif";
 
@@ -23,32 +25,23 @@ export default function JpgToPdfPage() {
   const [orientation, setOrientation] = useState<Orientation>("auto");
   const [margin, setMargin] = useState<Margin>("none");
   const [busy, setBusy] = useState(false);
-  const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const addRef = useRef<HTMLInputElement>(null);
   const dragIndex = useRef<number | null>(null);
 
-  async function handleFiles(selected: File[]) {
-    setError(null);
-    setBusy(true);
-    try {
-      const uploaded = await uploadMany(selected, "image", (_, sent) => setPercent(sent));
+  const upload = useUpload({
+    kind: "image",
+    onDone: (uploaded, selected) => {
       const added = uploaded.map((image, index) => ({
         ...image,
         previewUrl: URL.createObjectURL(selected[index]),
       }));
       setImages((current) => [...current, ...added]);
-    } catch (uploadError) {
-      setError(
-        uploadError instanceof ApiError
-          ? uploadError.message
-          : "Upload failed. Please try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    onError: setError,
+  });
+  const uploading = upload.progress !== null;
 
   function move(from: number, to: number) {
     if (to < 0 || to >= images.length) return;
@@ -109,11 +102,11 @@ export default function JpgToPdfPage() {
         <CompletedState result={result} onReset={reset} />
       ) : images.length === 0 ? (
         <UploadZone
-          label={busy ? uploadStatus(percent) : "Upload your images"}
+          label="Upload your images"
           accept={ACCEPT}
           multiple
-          disabled={busy}
-          onFiles={handleFiles}
+          upload={upload}
+          onFiles={upload.start}
         />
       ) : (
         <div>
@@ -166,6 +159,7 @@ export default function JpgToPdfPage() {
           >
             + Add more images
           </button>
+          <UploadStatus upload={upload} />
           <input
             ref={addRef}
             type="file"
@@ -173,7 +167,7 @@ export default function JpgToPdfPage() {
             multiple
             hidden
             onChange={(event) => {
-              handleFiles(Array.from(event.target.files ?? []));
+              upload.start(Array.from(event.target.files ?? []));
               event.target.value = "";
             }}
           />
@@ -220,10 +214,10 @@ export default function JpgToPdfPage() {
           <button
             type="button"
             onClick={convert}
-            disabled={busy}
+            disabled={busy || uploading}
             className="mt-2 w-full rounded-lg bg-accent px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {busy ? "Working…" : "CONVERT TO PDF"}
+            {busy ? "Processing…" : "CONVERT TO PDF"}
           </button>
         </div>
       )}

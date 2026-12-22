@@ -47,7 +47,15 @@ export type ProcessResult = {
   text?: string | null;
 };
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** `retryable`: the same request may well work next time, as after a lost connection. */
+  constructor(
+    message: string,
+    readonly retryable = false,
+  ) {
+    super(message);
+  }
+}
 
 /**
  * fetch, but a dead backend reports itself instead of surfacing as a bare
@@ -59,17 +67,22 @@ async function apiFetch(
   url: string,
   init: RequestInit,
   send: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  tokenSeconds = 0,
 ): Promise<Response> {
-  const token = await getAccessToken();
+  const token = await getAccessToken(tokenSeconds);
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let response: Response;
   try {
     response = await send(url, { ...init, headers });
-  } catch {
+  } catch (sendError) {
+    if (sendError instanceof ApiError || init.signal?.aborted) throw sendError;
     throw new ApiError(
-      `Cannot reach the PDF service at ${API_BASE}. Start the backend, then try again.`,
+      HOSTED
+        ? "Cannot reach the server. Check your internet connection, then try again."
+        : `Cannot reach the PDF service at ${API_BASE}. Start the backend, then try again.`,
+      true,
     );
   }
   if (response.status === 401) {
@@ -109,54 +122,147 @@ function checkSize(file: File, kind: UploadKind) {
   if (kind === "any" && !HOSTED) return;
   const megabyte = 1024 * 1024;
   if (file.size > MAX_UPLOAD_MB * megabyte) {
-    const size = (file.size / megabyte).toFixed(1);
-    throw new ApiError(`${file.name} is ${size} MB. The limit is ${MAX_UPLOAD_MB} MB per file.`);
+    // Rounded up, so a file one byte over never reads as exactly the limit.
+    const size = (Math.ceil((file.size / megabyte) * 10) / 10).toFixed(1);
+    const shown = Number(size) > MAX_UPLOAD_MB ? size : String(MAX_UPLOAD_MB);
+    throw new ApiError(`${file.name} is ${shown} MB. The limit is ${MAX_UPLOAD_MB} MB per file.`);
   }
+}
+
+export type UploadProgress = {
+  /** "checking" once every byte is sent and only the server is still working. */
+  phase: "uploading" | "checking";
+  percent: number;
+  done: number;
+  total: number;
+};
+
+/** The upload login must outlast a slow upload: the server checks it once the file is in. */
+const UPLOAD_TOKEN_SECONDS = 15 * 60;
+/** Silence after which an upload counts as lost. The server's own checks get longer. */
+const STALLED_MS = 60_000;
+const CHECK_TIMEOUT_MS = 180_000;
+/** A finished upload is reused by a retry this long, well inside the server's 15 minutes. */
+const REUSE_MS = 10 * 60_000;
+
+/**
+ * What is known of each picked file, so a retry repeats the same upload: the
+ * server keeps one copy per key, and a file already stored is not sent again.
+ */
+const attempts = new WeakMap<File, { kind: UploadKind; key: string; stored?: UploadedFile; at: number }>();
+
+function attemptFor(file: File, kind: UploadKind) {
+  let attempt = attempts.get(file);
+  if (!attempt || attempt.kind !== kind) {
+    // randomUUID needs a secure page; self-hosting over plain HTTP has only getRandomValues.
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const key = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    attempt = { kind, key, at: 0 };
+    attempts.set(file, attempt);
+  }
+  return attempt;
 }
 
 /** A POST that reports how much of the body has been sent, which fetch cannot do. */
 function sendWithProgress(
   url: string,
   init: RequestInit,
-  onSent: (fraction: number) => void,
+  onSent: (bytes: number, all: boolean) => void,
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
+    const { signal } = init;
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
     const request = new XMLHttpRequest();
+    let started = false;
+    let timer = 0;
+
+    const cancel = () => {
+      request.abort();
+      finish(() => reject(signal?.reason));
+    };
+    const lost = () => {
+      request.abort();
+      finish(() =>
+        reject(
+          started
+            ? new ApiError("The connection was lost during the upload. Check it, then try again.", true)
+            : new TypeError("Upload failed"),
+        ),
+      );
+    };
+    function finish(settle: () => void) {
+      window.clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+      settle();
+    }
+    function expectNewsWithin(milliseconds: number) {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(lost, milliseconds);
+    }
+
     request.open("POST", url);
     new Headers(init.headers).forEach((value, name) => request.setRequestHeader(name, value));
     request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onSent(event.loaded / event.total);
+      started = true;
+      expectNewsWithin(STALLED_MS);
+      onSent(event.loaded, false);
     };
-    request.onload = () => resolve(new Response(request.responseText, { status: request.status }));
-    request.onerror = () => reject(new TypeError("Upload failed"));
+    request.upload.onload = (event) => {
+      started = true;
+      expectNewsWithin(CHECK_TIMEOUT_MS);
+      onSent(event.loaded, true);
+    };
+    request.onload = () =>
+      finish(() => resolve(new Response(request.responseText, { status: request.status })));
+    request.onerror = lost;
+    signal?.addEventListener("abort", cancel);
+    expectNewsWithin(STALLED_MS);
     request.send(init.body as FormData);
   });
 }
 
-/** Button text while uploading: the percentage, then the server's check of the file. */
-export function uploadStatus(percent: number): string {
-  return percent < 100 ? `Uploading ${percent}%` : "Checking…";
-}
-
-/** `onProgress` gets the percentage sent, 0 to 100. */
+/**
+ * Uploads one file. Sending the same File again after a failure never leaves
+ * two copies. Aborting `signal` stops it and rejects with an AbortError.
+ */
 export async function uploadFile(
   file: File,
   kind: UploadKind = "pdf",
-  onProgress: (percent: number) => void = () => {},
+  onProgress: (progress: UploadProgress) => void = () => {},
+  signal?: AbortSignal,
 ): Promise<UploadedFile> {
   checkSize(file, kind);
+  const attempt = attemptFor(file, kind);
+  if (attempt.stored && Date.now() - attempt.at < REUSE_MS) return attempt.stored;
+
   const form = new FormData();
   form.append("file", file);
 
-  onProgress(0);
+  onProgress({ phase: "uploading", percent: 0, done: 0, total: 1 });
   const response = await apiFetch(
-    `${API_BASE}/api/v1/files/upload?kind=${kind}`,
-    { method: "POST", body: form },
+    `${API_BASE}/api/v1/files/upload?kind=${kind}&upload_key=${attempt.key}`,
+    { method: "POST", body: form, signal },
     (url, init) =>
-      sendWithProgress(url, init, (fraction) => onProgress(Math.floor(fraction * 100))),
+      sendWithProgress(url, init, (bytes, all) =>
+        onProgress({
+          phase: all ? "checking" : "uploading",
+          // The form adds a little to the file's own size.
+          percent: all ? 100 : Math.min(Math.floor((bytes / (file.size || 1)) * 100), 99),
+          done: 0,
+          total: 1,
+        }),
+      ),
+    UPLOAD_TOKEN_SECONDS,
   );
-  if (!response.ok) throw new ApiError(await readError(response));
-  return response.json();
+  if (!response.ok) {
+    throw new ApiError(await readError(response), response.status >= 500 || response.status === 429);
+  }
+  attempt.stored = (await response.json()) as UploadedFile;
+  attempt.at = Date.now();
+  return attempt.stored;
 }
 
 function isHeif(file: File): boolean {
@@ -181,47 +287,60 @@ const UPLOAD_CONCURRENCY = 4;
 
 /**
  * Uploads many files a few at a time and returns them in input order.
- * Stops starting new uploads once one fails, and rethrows that failure.
- * `onProgress` gets the files finished and the percentage of all bytes sent.
+ * One failure stops the rest and is rethrown. Calling it again with the same
+ * files sends only those that did not finish.
  */
 export async function uploadMany(
   files: File[],
   kind: UploadKind,
-  onProgress: (done: number, percent: number) => void,
+  onProgress: (progress: UploadProgress) => void,
+  signal?: AbortSignal,
 ): Promise<UploadedFile[]> {
   files.forEach((file) => checkSize(file, kind));
-  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-  const sentBytes: number[] = new Array(files.length).fill(0);
   const uploaded: UploadedFile[] = new Array(files.length);
+  const progress: UploadProgress[] = files.map(() => ({ phase: "uploading", percent: 0, done: 0, total: 1 }));
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
   let next = 0;
   let done = 0;
-  let failed = false;
+
+  const group = new AbortController();
+  const cancel = () => group.abort(signal?.reason);
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel);
 
   function report() {
-    const sent = sentBytes.reduce((sum, bytes) => sum + bytes, 0);
-    onProgress(done, totalBytes ? Math.floor((sent / totalBytes) * 100) : 100);
+    const sent = progress.reduce((sum, { percent }, index) => sum + (files[index].size * percent) / 100, 0);
+    const allSent = progress.every(({ phase }) => phase === "checking");
+    onProgress({
+      phase: allSent ? "checking" : "uploading",
+      percent: allSent ? 100 : Math.min(Math.floor((sent / (totalBytes || 1)) * 100), 99),
+      done,
+      total: files.length,
+    });
   }
 
   async function worker() {
-    while (!failed && next < files.length) {
+    while (next < files.length) {
+      group.signal.throwIfAborted();
       const index = next++;
-      try {
-        uploaded[index] = await uploadFile(files[index], kind, (percent) => {
-          sentBytes[index] = (files[index].size * percent) / 100;
-          report();
-        });
-      } catch (uploadError) {
-        failed = true;
-        throw uploadError;
-      }
+      const update = (change: UploadProgress) => {
+        progress[index] = change;
+        report();
+      };
+      uploaded[index] = await uploadFile(files[index], kind, update, group.signal);
       done += 1;
-      report();
+      update({ phase: "checking", percent: 100, done: 1, total: 1 });
     }
   }
 
-  await Promise.all(
-    Array.from({ length: Math.min(UPLOAD_CONCURRENCY, files.length) }, worker),
-  );
+  try {
+    await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, files.length) }, worker));
+  } catch (uploadError) {
+    group.abort(uploadError);
+    throw uploadError;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
   return uploaded;
 }
 

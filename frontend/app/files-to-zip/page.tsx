@@ -4,9 +4,11 @@ import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
+import UploadStatus from "@/components/UploadStatus";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, uploadMany, zipFiles } from "@/lib/api";
-import type { ProcessResult } from "@/lib/api";
+import { ApiError, zipFiles } from "@/lib/api";
+import type { ProcessResult, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
@@ -35,27 +37,21 @@ function uniqueNames(files: File[]): string[] {
 
 export default function FilesToZipPage() {
   const [files, setFiles] = useState<File[]>([]);
-  const [progress, setProgress] = useState<{ done: number; total: number; percent: number } | null>(
-    null,
-  );
   const [zipping, setZipping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const addMoreRef = useRef<HTMLInputElement>(null);
 
-  async function handleZip() {
-    setError(null);
-    setProgress({ done: 0, total: files.length, percent: 0 });
+  const upload = useUpload({ kind: "any", onDone: zipUploaded, onError: setError });
+
+  async function zipUploaded(uploaded: UploadedFile[], picked: File[]) {
+    const names = uniqueNames(picked);
+    setZipping(true);
     try {
-      const uploaded = await uploadMany(files, "any", (done, percent) =>
-        setProgress({ done, total: files.length, percent }),
-      );
-      const names = uniqueNames(files);
-      setZipping(true);
       setResult(
         await zipFiles(
           uploaded.map((file, index) => ({ file_id: file.file_id, path: names[index] })),
-          files.length === 1 ? files[0].name : "files",
+          picked.length === 1 ? picked[0].name : "files",
         ),
       );
     } catch (zipError) {
@@ -65,7 +61,6 @@ export default function FilesToZipPage() {
           : "Zipping failed. Please try again.",
       );
     } finally {
-      setProgress(null);
       setZipping(false);
     }
   }
@@ -76,7 +71,7 @@ export default function FilesToZipPage() {
     setError(null);
   }
 
-  const busy = progress !== null;
+  const busy = upload.progress !== null || zipping;
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
 
   return (
@@ -157,16 +152,13 @@ export default function FilesToZipPage() {
 
           <button
             type="button"
-            onClick={handleZip}
+            onClick={() => upload.start(files)}
             disabled={busy}
             className="btn-liquid mt-8 w-full px-8 py-4 text-lg font-semibold"
           >
-            {zipping
-              ? "Zipping…"
-              : progress
-                ? `Uploading ${progress.done} / ${progress.total} · ${progress.percent}%`
-                : "Create ZIP"}
+            {zipping ? "Zipping…" : "Create ZIP"}
           </button>
+          <UploadStatus upload={{ ...upload, retry: null }} />
         </div>
       )}
     </ToolShell>

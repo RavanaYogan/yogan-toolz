@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, uploadMany, zipFiles } from "@/lib/api";
-import type { ProcessResult } from "@/lib/api";
+import { ApiError, zipFiles } from "@/lib/api";
+import type { ProcessResult, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
 
 /** The picked folder's own name, when everything sits under one. */
 function archiveName(paths: string[]): string {
@@ -15,26 +16,26 @@ function archiveName(paths: string[]): string {
 }
 
 export default function FolderToZipPage() {
-  const [progress, setProgress] = useState<{ done: number; total: number; percent: number } | null>(
-    null,
-  );
   const [zipping, setZipping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
 
-  async function handleFolder(files: File[], paths: string[]) {
-    setError(null);
+  const pathsRef = useRef<string[]>([]);
+  const upload = useUpload({ kind: "any", onDone: zipUploaded, onError: setError });
+
+  function handleFolder(files: File[], paths: string[]) {
     if (files.length === 0) {
       setError("That folder has no files in it.");
       return;
     }
+    pathsRef.current = paths;
+    upload.start(files);
+  }
 
-    setProgress({ done: 0, total: files.length, percent: 0 });
+  async function zipUploaded(uploaded: UploadedFile[]) {
+    const paths = pathsRef.current;
+    setZipping(true);
     try {
-      const uploaded = await uploadMany(files, "any", (done, percent) =>
-        setProgress({ done, total: files.length, percent }),
-      );
-      setZipping(true);
       setResult(
         await zipFiles(
           uploaded.map((file, index) => ({ file_id: file.file_id, path: paths[index] })),
@@ -48,7 +49,6 @@ export default function FolderToZipPage() {
           : "Zipping failed. Please try again.",
       );
     } finally {
-      setProgress(null);
       setZipping(false);
     }
   }
@@ -57,13 +57,6 @@ export default function FolderToZipPage() {
     setResult(null);
     setError(null);
   }
-
-  const busy = progress !== null;
-  const label = zipping
-    ? "Zipping…"
-    : progress
-      ? `Uploading ${progress.done} / ${progress.total} · ${progress.percent}%`
-      : "Choose a folder";
 
   return (
     <ToolShell
@@ -84,10 +77,11 @@ export default function FolderToZipPage() {
         <CompletedState result={result} onReset={reset} />
       ) : (
         <UploadZone
-          label={label}
+          label={zipping ? "Zipping…" : "Choose a folder"}
           accept="*/*"
           directory
-          disabled={busy}
+          disabled={zipping}
+          upload={upload}
           hint="Every file inside is kept at its place in the folder. Empty subfolders are left out."
           onFiles={handleFolder}
         />

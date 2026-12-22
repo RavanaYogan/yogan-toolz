@@ -548,6 +548,7 @@ Base: `http://localhost:8000/api/v1`. Interactive docs at
 
 ```
 POST /files/upload?kind=pdf|image|video|damaged_pdf
+     &upload_key=<uuid>   optional: repeating an upload with its key returns the stored copy
      multipart file
   -> {file_id, filename, page_count, encrypted, kind, details}
 ```
@@ -723,6 +724,7 @@ structurally rather than by convention. The render prop receives:
 | [lib/api.ts](frontend/lib/api.ts) | typed client: `uploadFile`, `runTool`, `mergePdf`, `mergeVideos`, `socialVideoInfo`, `socialVideoDownload`, `downloadUrl`, `previewUrl`, and an `ApiError` that surfaces the server's `detail` |
 | [lib/tools.ts](frontend/lib/tools.ts) | the registry described above |
 | [lib/thumbnails.ts](frontend/lib/thumbnails.ts) | renders PDF page thumbnails with pdf.js **in the browser** — the file is already there, so previewing needs no upload round-trip. 180px wide, with a progress callback |
+| [lib/useUpload.ts](frontend/lib/useUpload.ts) | one page's upload: progress, cancel and retry. `UploadStatus` draws it; `UploadZone` takes it as `upload` |
 | [lib/credentials.ts](frontend/lib/credentials.ts) | session-only password memory in a module-level variable. Deliberately **not** `localStorage` or `sessionStorage`, both of which write to disk and would leave a PDF password in the browser profile next to the files it opens. It dies on reload, tab close and "Forget" — that is the point, not a limitation |
 
 ### 7.6 Preview versus download

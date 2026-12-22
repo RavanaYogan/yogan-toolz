@@ -1,13 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Film, Plus, X } from "lucide-react";
 
 import CompletedState from "@/components/CompletedState";
 import { formatSeconds } from "@/components/SingleFileTool";
 import ToolShell from "@/components/ToolShell";
-import { ApiError, VIDEO_ACCEPT, mergeVideos, uploadFile, uploadStatus, videoFrames } from "@/lib/api";
-import type { ProcessResult, UploadedFile } from "@/lib/api";
+import UploadStatus from "@/components/UploadStatus";
+import { ApiError, VIDEO_ACCEPT, mergeVideos, uploadFile, videoFrames } from "@/lib/api";
+import type { ProcessResult, UploadProgress, UploadedFile } from "@/lib/api";
 
 const MIN_FILES = 2;
 const MAX_FILES = 20;
@@ -16,11 +17,15 @@ const MAX_FILES = 20;
 type Slot = {
   key: number;
   file: UploadedFile | null;
-  uploading: boolean;
-  percent: number;
+  /** Null unless this place's upload is running. */
+  progress: UploadProgress | null;
+  /** The file of a lost upload, for Try again. */
+  failed: File | null;
   /** A still from the clip, read by the server so every format gets one. */
   thumbnail: string | null;
 };
+
+const EMPTY_SLOT = { file: null, progress: null, failed: null, thumbnail: null };
 
 function clipSummary(file: UploadedFile): string {
   const seconds = Number(file.details?.duration_seconds ?? 0);
@@ -35,8 +40,8 @@ function clipSummary(file: UploadedFile): string {
 export default function MergeVideoPage() {
   const nextKey = useRef(2);
   const [slots, setSlots] = useState<Slot[]>([
-    { key: 0, file: null, uploading: false, percent: 0, thumbnail: null },
-    { key: 1, file: null, uploading: false, percent: 0, thumbnail: null },
+    { ...EMPTY_SLOT, key: 0 },
+    { ...EMPTY_SLOT, key: 1 },
   ]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,27 +49,51 @@ export default function MergeVideoPage() {
   const [dropTarget, setDropTarget] = useState<number | null>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const pickingFor = useRef<number | null>(null);
+  const controllers = useRef(new Map<number, AbortController>());
 
   function emptySlot(): Slot {
-    return { key: nextKey.current++, file: null, uploading: false, percent: 0, thumbnail: null };
+    return { ...EMPTY_SLOT, key: nextKey.current++ };
   }
+
+  // Leaving the page stops its uploads.
+  useEffect(() => {
+    const running = controllers.current;
+    return () => running.forEach((controller) => controller.abort());
+  }, []);
 
   function patchSlot(key: number, patch: Partial<Slot>) {
     setSlots((current) => current.map((slot) => (slot.key === key ? { ...slot, ...patch } : slot)));
   }
 
   async function uploadInto(key: number, file: File) {
-    patchSlot(key, { uploading: true, percent: 0, file: null, thumbnail: null });
+    const controller = new AbortController();
+    controllers.current.set(key, controller);
+    patchSlot(key, {
+      progress: { phase: "uploading", percent: 0, done: 0, total: 1 },
+      failed: null,
+      file: null,
+      thumbnail: null,
+    });
     try {
-      const uploaded = await uploadFile(file, "video", (percent) => patchSlot(key, { percent }));
-      patchSlot(key, { uploading: false, file: uploaded });
+      const uploaded = await uploadFile(
+        file,
+        "video",
+        (progress) => patchSlot(key, { progress }),
+        controller.signal,
+      );
+      patchSlot(key, { progress: null, file: uploaded });
       const seconds = Number(uploaded.details?.duration_seconds ?? 0);
       const [still] = await videoFrames(uploaded.file_id, [Math.min(seconds / 2, 1)], 320).catch(
         () => [null],
       );
       patchSlot(key, { thumbnail: still });
     } catch (uploadError) {
-      patchSlot(key, { uploading: false });
+      if (controller.signal.aborted) {
+        patchSlot(key, { progress: null });
+        return;
+      }
+      const retryable = uploadError instanceof ApiError && uploadError.retryable;
+      patchSlot(key, { progress: null, failed: retryable ? file : null });
       setError(
         uploadError instanceof ApiError
           ? uploadError.message.startsWith(file.name)
@@ -73,6 +102,12 @@ export default function MergeVideoPage() {
           : "Upload failed. Please try again.",
       );
     }
+  }
+
+  function retrySlot(slot: Slot) {
+    if (!slot.failed) return;
+    setError(null);
+    uploadInto(slot.key, slot.failed);
   }
 
   /** The first file fills the chosen slot, the rest the empty slots after it, then new ones. */
@@ -84,7 +119,7 @@ export default function MergeVideoPage() {
       key,
       ...slots
         .slice(index + 1)
-        .filter((slot) => !slot.file && !slot.uploading)
+        .filter((slot) => !slot.file && !slot.progress)
         .map((slot) => slot.key),
     ].slice(0, files.length);
     const lastTarget = slots.findIndex((slot) => slot.key === targets[targets.length - 1]);
@@ -117,6 +152,7 @@ export default function MergeVideoPage() {
   }
 
   function removeSlot(key: number) {
+    controllers.current.get(key)?.abort();
     setSlots((current) => {
       const remaining = current.filter((slot) => slot.key !== key);
       // Always keep two places to fill, the least a merge needs.
@@ -153,15 +189,15 @@ export default function MergeVideoPage() {
   function reset() {
     nextKey.current = 2;
     setSlots([
-      { key: 0, file: null, uploading: false, percent: 0, thumbnail: null },
-      { key: 1, file: null, uploading: false, percent: 0, thumbnail: null },
+      { ...EMPTY_SLOT, key: 0 },
+      { ...EMPTY_SLOT, key: 1 },
     ]);
     setResult(null);
     setError(null);
   }
 
   const filled = slots.filter((slot) => slot.file);
-  const uploading = slots.some((slot) => slot.uploading);
+  const uploading = slots.some((slot) => slot.progress);
   const totalSeconds = filled.reduce(
     (sum, slot) => sum + Number(slot.file?.details?.duration_seconds ?? 0),
     0,
@@ -228,7 +264,7 @@ export default function MergeVideoPage() {
                     <button
                       type="button"
                       aria-label={`Remove video ${index + 1}`}
-                      disabled={busy || slot.uploading}
+                      disabled={busy}
                       onClick={() => removeSlot(slot.key)}
                       className="btn-ghost flex h-7 w-7 items-center justify-center text-muted hover:text-foreground disabled:opacity-25"
                     >
@@ -239,7 +275,7 @@ export default function MergeVideoPage() {
 
                 <button
                   type="button"
-                  disabled={busy || slot.uploading}
+                  disabled={busy || slot.progress !== null}
                   onClick={() => openPicker(slot.key)}
                   aria-label={
                     slot.file
@@ -257,10 +293,10 @@ export default function MergeVideoPage() {
                   ) : (
                     <span className="flex flex-col items-center gap-2 text-sm text-muted">
                       <Plus size={22} aria-hidden />
-                      {slot.uploading ? uploadStatus(slot.percent) : "Choose or drop a video"}
+                      {slot.progress ? "Adding this video" : "Choose or drop a video"}
                     </span>
                   )}
-                  {slot.uploading && (
+                  {slot.progress && (
                     <span className="absolute inset-0 animate-pulse bg-ink/[0.06]" aria-hidden />
                   )}
                 </button>
@@ -271,10 +307,16 @@ export default function MergeVideoPage() {
                       <p className="truncate text-sm font-medium">{slot.file.filename}</p>
                       <p className="text-xs text-muted">{clipSummary(slot.file)}</p>
                     </>
+                  ) : slot.progress || slot.failed ? (
+                    <UploadStatus
+                      upload={{
+                        progress: slot.progress,
+                        cancel: () => controllers.current.get(slot.key)?.abort(),
+                        retry: slot.failed && (() => retrySlot(slot)),
+                      }}
+                    />
                   ) : (
-                    <p className="text-xs text-faint">
-                      {slot.uploading ? "Please wait" : "Any format: MP4, MOV, MKV, AVI, WEBM, TS…"}
-                    </p>
+                    <p className="text-xs text-faint">Any format: MP4, MOV, MKV, AVI, WEBM, TS…</p>
                   )}
                 </div>
               </li>
@@ -304,7 +346,7 @@ export default function MergeVideoPage() {
             hidden
             onChange={(event) => {
               const target =
-                pickingFor.current ?? slots.find((slot) => !slot.file && !slot.uploading)?.key;
+                pickingFor.current ?? slots.find((slot) => !slot.file && !slot.progress)?.key;
               if (target !== undefined) {
                 placeFiles(target, Array.from(event.target.files ?? []));
               }

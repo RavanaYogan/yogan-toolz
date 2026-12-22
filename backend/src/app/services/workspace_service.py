@@ -44,8 +44,8 @@ class WorkspaceService:
             directory.chmod(DIR_MODE)
         return path
 
-    def create_entry(self, kind: str) -> tuple[str, Path]:
-        entry_id = uuid.uuid4().hex
+    def create_entry(self, kind: str, entry_id: str | None = None) -> tuple[str, Path]:
+        entry_id = entry_id or uuid.uuid4().hex
         path = self._bucket(kind) / entry_id
         path.mkdir()
         path.chmod(DIR_MODE)

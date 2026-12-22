@@ -4,37 +4,27 @@ import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
+import UploadStatus from "@/components/UploadStatus";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, mergePdf, uploadMany, uploadStatus } from "@/lib/api";
+import { ApiError, mergePdf } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
 
 const MIN_FILES = 2;
 
 export default function MergePdfPage() {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [busy, setBusy] = useState(false);
-  const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const addMoreRef = useRef<HTMLInputElement>(null);
   const dragIndex = useRef<number | null>(null);
 
-  async function handleFiles(selected: File[]) {
-    setError(null);
-    setBusy(true);
-    try {
-      const uploaded = await uploadMany(selected, "pdf", (_, sent) => setPercent(sent));
-      setFiles((current) => [...current, ...uploaded]);
-    } catch (uploadError) {
-      setError(
-        uploadError instanceof ApiError
-          ? uploadError.message
-          : "Upload failed. Please try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const upload = useUpload({
+    onDone: (uploaded) => setFiles((current) => [...current, ...uploaded]),
+    onError: setError,
+  });
+  const uploading = upload.progress !== null;
 
   async function handleMerge() {
     setError(null);
@@ -89,10 +79,10 @@ export default function MergePdfPage() {
         <CompletedState result={result} onReset={reset} />
       ) : files.length === 0 ? (
         <UploadZone
-          label={busy ? uploadStatus(percent) : "Upload your documents"}
+          label="Upload your documents"
           multiple
-          disabled={busy}
-          onFiles={handleFiles}
+          upload={upload}
+          onFiles={upload.start}
         />
       ) : (
         <div>
@@ -158,11 +148,13 @@ export default function MergePdfPage() {
 
           <button
             type="button"
+            disabled={busy || uploading}
             onClick={() => addMoreRef.current?.click()}
-            className="mt-4 text-sm text-accent transition-opacity hover:opacity-75"
+            className="mt-4 text-sm text-accent transition-opacity hover:opacity-75 disabled:opacity-40"
           >
             + Add another PDF
           </button>
+          <UploadStatus upload={upload} />
           <input
             ref={addMoreRef}
             type="file"
@@ -170,7 +162,7 @@ export default function MergePdfPage() {
             multiple
             hidden
             onChange={(event) => {
-              handleFiles(Array.from(event.target.files ?? []));
+              upload.start(Array.from(event.target.files ?? []));
               event.target.value = "";
             }}
           />
@@ -178,7 +170,7 @@ export default function MergePdfPage() {
           <button
             type="button"
             onClick={handleMerge}
-            disabled={busy || files.length < MIN_FILES}
+            disabled={busy || uploading || files.length < MIN_FILES}
             className="mt-8 w-full rounded-lg bg-accent px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? "Merging…" : "MERGE PDF"}

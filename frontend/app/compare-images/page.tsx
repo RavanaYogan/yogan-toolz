@@ -7,8 +7,10 @@ import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
 import { Field, SubmitButton, TextInput } from "@/components/ui";
-import { ApiError, IMAGE_ACCEPT, imagePreviewUrl, runTool, uploadFile, uploadStatus } from "@/lib/api";
+import { ApiError, IMAGE_ACCEPT, imagePreviewUrl, runTool } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
+import type { Upload } from "@/lib/useUpload";
 
 type Picked = UploadedFile & { previewUrl: string };
 
@@ -19,25 +21,24 @@ function Slot({
   title,
   image,
   busy,
-  percent,
-  onFile,
+  upload,
   onClear,
 }: {
   title: string;
   image: Picked | null;
   busy: boolean;
-  percent: number;
-  onFile: (file: File) => void;
+  upload: Upload;
   onClear: () => void;
 }) {
   if (!image) {
     return (
       <UploadZone
-        label={busy ? uploadStatus(percent) : title}
+        label={title}
         accept={IMAGE_ACCEPT}
         disabled={busy}
         hint="JPG, PNG, WEBP, TIFF, BMP or HEIC"
-        onFiles={(files) => onFile(files[0])}
+        upload={upload}
+        onFiles={(files) => upload.start(files.slice(0, 1))}
       />
     );
   }
@@ -75,26 +76,22 @@ export default function CompareImagesPage() {
   const [leftLabel, setLeftLabel] = useState("");
   const [rightLabel, setRightLabel] = useState("");
   const [busy, setBusy] = useState(false);
-  const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
 
-  async function pick(file: File, setSide: (image: Picked | null) => void) {
-    setError(null);
-    setBusy(true);
-    try {
-      const uploaded = await uploadFile(file, "image", setPercent);
-      setSide({ ...uploaded, previewUrl: await imagePreviewUrl(file, uploaded) });
-    } catch (uploadError) {
-      setError(
-        uploadError instanceof ApiError
-          ? uploadError.message
-          : "Upload failed. Please try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const leftUpload = useUpload({
+    kind: "image",
+    onDone: async ([uploaded], [file]) =>
+      setLeft({ ...uploaded, previewUrl: await imagePreviewUrl(file, uploaded) }),
+    onError: setError,
+  });
+  const rightUpload = useUpload({
+    kind: "image",
+    onDone: async ([uploaded], [file]) =>
+      setRight({ ...uploaded, previewUrl: await imagePreviewUrl(file, uploaded) }),
+    onError: setError,
+  });
+  const uploading = leftUpload.progress !== null || rightUpload.progress !== null;
 
   function clear(image: Picked | null, setSide: (image: Picked | null) => void) {
     if (image) URL.revokeObjectURL(image.previewUrl);
@@ -163,16 +160,14 @@ export default function CompareImagesPage() {
               title="Left image"
               image={left}
               busy={busy}
-              percent={percent}
-              onFile={(file) => pick(file, setLeft)}
+              upload={leftUpload}
               onClear={() => clear(left, setLeft)}
             />
             <Slot
               title="Right image"
               image={right}
               busy={busy}
-              percent={percent}
-              onFile={(file) => pick(file, setRight)}
+              upload={rightUpload}
               onClear={() => clear(right, setRight)}
             />
           </div>
@@ -180,7 +175,7 @@ export default function CompareImagesPage() {
           <button
             type="button"
             onClick={swap}
-            disabled={busy || (!left && !right)}
+            disabled={busy || uploading || (!left && !right)}
             className="btn-ghost mx-auto mt-4 flex items-center gap-2 px-4 py-2 text-sm disabled:opacity-40"
           >
             <ArrowLeftRight size={15} aria-hidden />
