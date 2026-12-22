@@ -58,7 +58,7 @@ async def lifespan(app: FastAPI):
         await task
 
 
-app = FastAPI(title="YOGAN-Toolz", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="YOGAN-Toolz", version="2.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
