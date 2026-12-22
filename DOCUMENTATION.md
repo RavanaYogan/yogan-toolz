@@ -550,6 +550,12 @@ Base: `http://localhost:8000/api/v1`. Interactive docs at
 ```
 POST /files/upload?kind=pdf|image|video|damaged_pdf
      &upload_key=<uuid>   optional: repeating an upload with its key returns the stored copy
+
+POST /api/v1/large-uploads                  start or resume a video over the upload cap (needs R2)
+POST /api/v1/large-uploads/{id}/parts       signed links the browser PUTs 16 MB parts to
+POST /api/v1/large-uploads/{id}/complete    join the parts; the server then fetches the file
+GET  /api/v1/large-uploads/{id}             uploading, fetching (with percent), ready or failed
+POST /api/v1/large-uploads/{id}/abort       cancel and delete the parts
      multipart file
   -> {file_id, filename, page_count, encrypted, kind, details}
 ```
@@ -786,6 +792,9 @@ Backend settings read from the environment with a `YOGAN_` prefix
 | `YOGAN_WORKSPACE_ROOT` | `~/.local/share/yogan-toolz/workspace` | where uploads and results are written |
 | `YOGAN_WORKSPACE_TTL_SECONDS` | `900` | idle time before purge |
 | `YOGAN_MAX_UPLOAD_BYTES` | `104857600` | 100 MB upload cap. Set `NEXT_PUBLIC_MAX_UPLOAD_MB` on the frontend to match |
+| `YOGAN_R2_ENDPOINT_URL`, `YOGAN_R2_BUCKET`, `YOGAN_R2_ACCESS_KEY_ID`, `YOGAN_R2_SECRET_ACCESS_KEY` | unset | Cloudflare R2 for videos over the upload cap. All four, or such videos are refused. Setup: [DEPLOY.md](DEPLOY.md) |
+| `YOGAN_LARGE_VIDEO_MAX_BYTES` | `524288000` | 500 MB cap per video sent through R2. Set `NEXT_PUBLIC_LARGE_VIDEO_MAX_MB` on the frontend to match |
+| `YOGAN_LARGE_VIDEO_TOOL_LIMITS` | `{"reverse-video": 104857600}` | tools with their own cap, by slug. Setting it replaces the default, so keep `reverse-video` in it |
 | `YOGAN_CORS_ORIGINS` | `["http://localhost:3000"]` | allowed browser origins |
 | `YOGAN_AUDIT_LOG_FILE` | `~/.local/share/yogan-toolz/audit.log` | audit trail, `0600` |
 | `YOGAN_LOG_FILENAMES` | `false` | log real names instead of digests |

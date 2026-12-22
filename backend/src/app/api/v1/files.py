@@ -4,10 +4,23 @@ from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import FileResponse
 
 from app.schemas.common import FileUploadResponse
-from app.services.file_service import file_service
+from app.services.file_service import StoredFile, file_service
 from app.services.validation_service import ValidationError
 
 router = APIRouter(prefix="/files", tags=["files"])
+
+UPLOAD_KEY_PATTERN = r"^[0-9a-f-]{32,36}$"
+
+
+def upload_response(stored: StoredFile) -> FileUploadResponse:
+    return FileUploadResponse(
+        file_id=stored.file_id,
+        filename=stored.filename,
+        page_count=stored.page_count,
+        encrypted=stored.encrypted,
+        kind=stored.kind,
+        details=stored.details,
+    )
 
 
 @router.post("/upload", response_model=FileUploadResponse)
@@ -27,7 +40,7 @@ def upload_file(
     ),
     upload_key: str | None = Query(
         default=None,
-        pattern=r"^[0-9a-f-]{32,36}$",
+        pattern=UPLOAD_KEY_PATTERN,
         description=(
             "A random UUID the client picks per file. Sending the file again with "
             "the same key returns the stored copy instead of adding a second one."
@@ -37,14 +50,7 @@ def upload_file(
     stored = file_service.save_upload(
         file.file, file.filename or "document.pdf", kind=kind, upload_key=upload_key
     )
-    return FileUploadResponse(
-        file_id=stored.file_id,
-        filename=stored.filename,
-        page_count=stored.page_count,
-        encrypted=stored.encrypted,
-        kind=stored.kind,
-        details=stored.details,
-    )
+    return upload_response(stored)
 
 
 @router.get("/{file_id}/content")

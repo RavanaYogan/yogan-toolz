@@ -24,6 +24,15 @@ export const INVITE_ONLY = HOSTED && process.env.NEXT_PUBLIC_INVITE_ONLY === "tr
 /** Largest upload in MB. Must match YOGAN_MAX_UPLOAD_BYTES on the API. */
 export const MAX_UPLOAD_MB = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB) || 100;
 
+/**
+ * Largest video in MB. Above MAX_UPLOAD_MB it goes to Cloudflare R2 in parts, so
+ * set it only when the API has R2 (YOGAN_R2_*), to match YOGAN_LARGE_VIDEO_MAX_BYTES.
+ */
+export const MAX_VIDEO_MB = Math.max(
+  MAX_UPLOAD_MB,
+  Number(process.env.NEXT_PUBLIC_LARGE_VIDEO_MAX_MB) || 0,
+);
+
 /** Where invite requests and privacy questions go. */
 export const CONTACT_EMAIL = "p.s.yogan2002@gmail.com";
 

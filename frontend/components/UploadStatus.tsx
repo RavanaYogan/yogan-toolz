@@ -5,6 +5,7 @@ import type { Upload } from "@/lib/useUpload";
 
 /** Sending and the server's check are separate steps, so they never share a percentage. */
 function describe({ phase, percent, done, total }: UploadProgress): string {
+  if (phase === "fetching") return `Uploaded. Preparing on the server ${percent}%`;
   if (phase === "checking") return "Uploaded. Checking on the server…";
   return total > 1 ? `Uploading ${percent}% · ${done} of ${total} files` : `Uploading ${percent}%`;
 }
@@ -37,7 +38,9 @@ export default function UploadStatus({
       <p className="text-sm font-medium tabular-nums">{describe(progress)}</p>
       <div
         role="progressbar"
-        aria-label={checking ? "Checking on the server" : "Upload"}
+        aria-label={
+          checking ? "Checking on the server" : progress.phase === "fetching" ? "Preparing on the server" : "Upload"
+        }
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={checking ? undefined : progress.percent}

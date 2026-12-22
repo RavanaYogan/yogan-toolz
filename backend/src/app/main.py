@@ -2,12 +2,13 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 
+from botocore.exceptions import ClientError
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import files, results, session, shares
+from app.api.v1 import files, large_uploads, results, session, shares
 from app.api.v1.tools import (
     archive,
     audio,
@@ -27,6 +28,11 @@ from app.api.v1.tools import (
 from app.config import settings
 from app.logging_config import configure_logging
 from app.services.auth_service import require_user
+from app.services.large_upload_service import (
+    STORAGE_DOWN,
+    StorageUnavailable,
+    large_upload_service,
+)
 from app.services.share_service import share_service
 from app.services.validation_service import OutputValidationError, ValidationError
 from app.services.workspace_service import workspace_service
@@ -42,6 +48,7 @@ async def _purge_loop() -> None:
         try:
             await asyncio.to_thread(workspace_service.purge_expired)
             await asyncio.to_thread(share_service.purge_expired)
+            await asyncio.to_thread(large_upload_service.purge_expired)
         except Exception:
             logger.exception("Workspace purge failed")
 
@@ -90,6 +97,16 @@ async def _validation_error(request: Request, exc: ValidationError) -> JSONRespo
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
+@app.exception_handler(StorageUnavailable)
+@app.exception_handler(ClientError)
+async def _storage_error(request: Request, exc: Exception) -> JSONResponse:
+    logger.error(
+        "Upload storage failed",
+        extra={"event": "large_upload.storage_failed", "path": request.url.path, "reason": str(exc)},
+    )
+    return JSONResponse(status_code=503, content={"detail": STORAGE_DOWN})
+
+
 @app.exception_handler(OutputValidationError)
 async def _output_error(request: Request, exc: OutputValidationError) -> JSONResponse:
     logger.error("Output validation failed", extra={"path": request.url.path})
@@ -106,6 +123,7 @@ app.include_router(shares.public_router, prefix="/api/v1")
 
 for router in (
     files.router,
+    large_uploads.router,
     archive.router,
     merge.router,
     split.router,

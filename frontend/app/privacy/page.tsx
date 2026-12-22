@@ -2,7 +2,15 @@ import Link from "next/link";
 
 import LegalPage from "@/components/LegalPage";
 import { pageMetadata } from "@/lib/seo";
-import { CONTACT_EMAIL, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
+import {
+  CONTACT_EMAIL,
+  MAX_UPLOAD_MB,
+  MAX_VIDEO_MB,
+  RETENTION_MINUTES,
+  SITE_NAME,
+} from "@/lib/site";
+
+const LARGE_VIDEOS = MAX_VIDEO_MB > MAX_UPLOAD_MB;
 
 export const metadata = pageMetadata({
   title: "Privacy Policy",
@@ -13,7 +21,7 @@ export const metadata = pageMetadata({
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="4 December 2026">
+    <LegalPage title="Privacy Policy" updated={LARGE_VIDEOS ? "22 December 2026" : "4 December 2026"}>
       <p>
         {SITE_NAME} is a free set of PDF, image, video and file tools. This page explains
         what we store, why, and for how long. Short version: we keep your account so your
@@ -29,6 +37,13 @@ export default function PrivacyPage() {
           Files are deleted automatically once unused for {RETENTION_MINUTES} minutes. There is
           no file history and no backup of your files.
         </li>
+        {LARGE_VIDEOS && (
+          <li>
+            Videos over {MAX_UPLOAD_MB} MB pass through private storage at Cloudflare and are
+            deleted there as soon as our server has them. If such an upload is interrupted,
+            the part already sent is kept for about an hour so you can continue it.
+          </li>
+        )}
         <li>We never look at, analyse, sell or use your files to train anything.</li>
         <li>Download links are personal and expire after {RETENTION_MINUTES} minutes.</li>
       </ul>
@@ -63,6 +78,9 @@ export default function PrivacyPage() {
           Tailscale: carries the encrypted connection to the server that processes your
           files, which YOGAN-Toolz runs itself.
         </li>
+        {LARGE_VIDEOS && (
+          <li>Cloudflare: holds videos over {MAX_UPLOAD_MB} MB while they are being uploaded.</li>
+        )}
         <li>Vercel: hosting of this website.</li>
         <li>Google and GitHub: only if you choose to sign in with them.</li>
       </ul>
@@ -71,7 +89,7 @@ export default function PrivacyPage() {
       <p>
         You can ask to see or delete your account and its data at any time by emailing{" "}
         <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Deleting your account removes
-        your email and profile. Files are already gone within {RETENTION_MINUTES} minutes.
+        your email and profile. Files are deleted on their own, as described above.
       </p>
 
       <h2>Changes</h2>

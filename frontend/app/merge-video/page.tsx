@@ -7,7 +7,14 @@ import CompletedState from "@/components/CompletedState";
 import { formatSeconds } from "@/components/SingleFileTool";
 import ToolShell from "@/components/ToolShell";
 import UploadStatus from "@/components/UploadStatus";
-import { ApiError, VIDEO_ACCEPT, mergeVideos, uploadFile, videoFrames } from "@/lib/api";
+import {
+  ApiError,
+  UPLOAD_CANCELLED,
+  VIDEO_ACCEPT,
+  mergeVideos,
+  uploadFile,
+  videoFrames,
+} from "@/lib/api";
 import type { ProcessResult, UploadProgress, UploadedFile } from "@/lib/api";
 
 const MIN_FILES = 2;
@@ -80,6 +87,7 @@ export default function MergeVideoPage() {
         "video",
         (progress) => patchSlot(key, { progress }),
         controller.signal,
+        "merge-video",
       );
       patchSlot(key, { progress: null, file: uploaded });
       const seconds = Number(uploaded.details?.duration_seconds ?? 0);
@@ -152,7 +160,7 @@ export default function MergeVideoPage() {
   }
 
   function removeSlot(key: number) {
-    controllers.current.get(key)?.abort();
+    controllers.current.get(key)?.abort(UPLOAD_CANCELLED);
     setSlots((current) => {
       const remaining = current.filter((slot) => slot.key !== key);
       // Always keep two places to fill, the least a merge needs.
@@ -311,7 +319,7 @@ export default function MergeVideoPage() {
                     <UploadStatus
                       upload={{
                         progress: slot.progress,
-                        cancel: () => controllers.current.get(slot.key)?.abort(),
+                        cancel: () => controllers.current.get(slot.key)?.abort(UPLOAD_CANCELLED),
                         retry: slot.failed && (() => retrySlot(slot)),
                       }}
                     />

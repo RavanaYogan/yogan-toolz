@@ -69,14 +69,17 @@ class WorkspaceService:
 
     def write_meta(self, entry_dir: Path, meta: dict) -> None:
         target = entry_dir / META_NAME
-        target.write_text(json.dumps(meta, default=str))
-        target.chmod(FILE_MODE)
+        # Swapped in whole, so a reader never sees half a file.
+        staging = entry_dir / f"{META_NAME}.tmp"
+        staging.write_text(json.dumps(meta, default=str))
+        staging.chmod(FILE_MODE)
+        os.replace(staging, target)
 
     def read_meta(self, entry_dir: Path) -> dict | None:
-        meta_file = entry_dir / META_NAME
-        if not meta_file.is_file():
+        try:
+            return json.loads((entry_dir / META_NAME).read_text())
+        except FileNotFoundError:
             return None
-        return json.loads(meta_file.read_text())
 
     def delete_entry(self, entry_dir: Path) -> None:
         shutil.rmtree(entry_dir, ignore_errors=True)
