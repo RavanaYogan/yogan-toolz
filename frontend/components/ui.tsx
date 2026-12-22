@@ -205,11 +205,13 @@ export function Toggle({
 export function SubmitButton({
   label,
   busy,
+  busyLabel = "Processing…",
   disabled,
   onClick,
 }: {
   label: string;
   busy: boolean;
+  busyLabel?: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -226,7 +228,7 @@ export function SubmitButton({
           className="spin-slow h-4 w-4 rounded-full border-2 border-white/35 border-t-white"
         />
       )}
-      {busy ? "Processing…" : label}
+      {busy ? busyLabel : label}
     </button>
   );
 }

@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { Pause, Play } from "lucide-react";
 
 import SingleFileTool, { formatSeconds } from "@/components/SingleFileTool";
 import { Field, INPUT_CLASS, SubmitButton } from "@/components/ui";
 import { VIDEO_ACCEPT, runTool, videoFrames } from "@/lib/api";
-import type { UploadedFile } from "@/lib/api";
+import type { ProcessResult, UploadedFile } from "@/lib/api";
+import { LOCAL_FILE_ID, openLocalVideo } from "@/lib/localTrim";
+import type { LocalVideo } from "@/lib/localTrim";
+import { MAX_UPLOAD_MB } from "@/lib/site";
 
 const FILMSTRIP_FRAMES = 10;
 const MIN_CLIP_SECONDS = 0.1;
-/** How long a handle must rest before the server is asked for its frame. */
+/** How long a handle must rest before its frame is read. */
 const FRAME_FETCH_DELAY_MS = 180;
 
 type Handle = "start" | "end";
@@ -25,16 +28,30 @@ function Controls({
   busy,
   run,
   videoUrl,
+  local,
+  trimPercent,
+  onCancel,
 }: {
   file: UploadedFile;
   busy: boolean;
   run: (payload: Record<string, unknown>) => void;
   /** The upload as the browser holds it, for live scrubbing when it can decode the format. */
   videoUrl: string | null;
+  /** The opened file when it stays in this browser; null when it was uploaded. */
+  local: LocalVideo | null;
+  /** How far a trim in this browser is, or null when none runs. */
+  trimPercent: number | null;
+  onCancel: () => void;
 }) {
   const reportedSeconds = Number(file.details?.duration_seconds ?? 0);
   const fps = Number(file.details?.fps ?? 0) || 30;
   const frameStep = round(1 / fps) || 0.04;
+
+  const readFrames = useCallback(
+    (times: number[], width: number) =>
+      local ? local.frames(times, width) : videoFrames(file.file_id, times, width),
+    [local, file.file_id],
+  );
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -60,7 +77,7 @@ function Controls({
       { length: FILMSTRIP_FRAMES },
       (_, index) => ((index + 0.5) * sourceSeconds) / FILMSTRIP_FRAMES,
     );
-    videoFrames(file.file_id, times, 160)
+    readFrames(times, 160)
       .then((frames) => {
         if (!cancelled) setFilmstrip(frames);
       })
@@ -70,16 +87,16 @@ function Controls({
     return () => {
       cancelled = true;
     };
-  }, [file.file_id, sourceSeconds]);
+  }, [readFrames, sourceSeconds]);
 
   const previewSeconds = active === "start" ? start : Math.max(end - frameStep, start);
 
-  // A browser that cannot decode this format still gets a preview: the server reads the frame.
+  // A browser that cannot decode this format still gets a preview, one frame at a time.
   useEffect(() => {
     if (playable !== false) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      videoFrames(file.file_id, [previewSeconds], 640)
+      readFrames([previewSeconds], 640)
         .then(([url]) => {
           if (!cancelled) setServerFrame({ at: previewSeconds, url });
         })
@@ -91,7 +108,7 @@ function Controls({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [playable, previewSeconds, file.file_id]);
+  }, [playable, previewSeconds, readFrames]);
 
   // The player shows the frame under the handle being moved.
   useEffect(() => {
@@ -220,8 +237,8 @@ function Controls({
         </div>
         {playable === false && (
           <p className="mt-2 text-xs text-faint">
-            This browser cannot play this format, so the preview shows still frames from the
-            server. The trim works the same.
+            This browser cannot play this format, so the preview shows still frames. The
+            trim works the same.
           </p>
         )}
       </Field>
@@ -336,16 +353,84 @@ function Controls({
       <SubmitButton
         label="TRIM VIDEO"
         busy={busy}
+        busyLabel={trimPercent === null ? undefined : `Trimming ${trimPercent}%`}
         onClick={() => {
           stopPlayback();
           run({ start, duration: clip });
         }}
       />
+      {trimPercent !== null && (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="btn-ghost mx-auto mt-3 block px-4 py-1.5 text-sm text-muted hover:text-foreground"
+        >
+          Cancel
+        </button>
+      )}
+      <p className="mt-3 text-center text-xs text-faint">
+        {local
+          ? "Trimmed on your device. This video is not uploaded."
+          : "This video was uploaded, because your browser cannot trim it itself."}
+      </p>
     </>
   );
 }
 
 export default function TrimVideoPage() {
+  const [local, setLocal] = useState<LocalVideo | null>(null);
+  const [trimPercent, setTrimPercent] = useState<number | null>(null);
+  const trimming = useRef<AbortController | null>(null);
+  const resultUrl = useRef<string | null>(null);
+  const picked = useRef<string | null>(null);
+  /** The file this browser failed to trim, so that picking it again uploads it. */
+  const failed = useRef<string | null>(null);
+
+  function releaseResult() {
+    if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
+    resultUrl.current = null;
+  }
+
+  useEffect(() => () => local?.close(), [local]);
+  useEffect(
+    () => () => {
+      trimming.current?.abort();
+      releaseResult();
+    },
+    [],
+  );
+
+  async function openLocally(file: File): Promise<UploadedFile | null> {
+    releaseResult();
+    picked.current = `${file.name}:${file.size}:${file.lastModified}`;
+    const opened = failed.current === picked.current ? null : await openLocalVideo(file);
+    setLocal(opened);
+    return opened?.file ?? null;
+  }
+
+  async function trim(endpoint: string, payload: Record<string, unknown>): Promise<ProcessResult> {
+    if (payload.file_id !== LOCAL_FILE_ID || !local) return runTool(endpoint, payload);
+    const controller = new AbortController();
+    trimming.current = controller;
+    setTrimPercent(0);
+    try {
+      const result = await local.trim(
+        Number(payload.start),
+        Number(payload.duration),
+        setTrimPercent,
+        controller.signal,
+      );
+      releaseResult();
+      resultUrl.current = result.local_url ?? null;
+      return result;
+    } catch (trimError) {
+      if (!controller.signal.aborted) failed.current = picked.current;
+      throw trimError;
+    } finally {
+      setTrimPercent(null);
+    }
+  }
+
   return (
     <SingleFileTool
       title="Trim video"
@@ -354,11 +439,21 @@ export default function TrimVideoPage() {
       endpoint="trim-video"
       kind="video"
       accept={VIDEO_ACCEPT}
-      uploadLabel="Upload your video"
-      uploadHint="MP4, MOV, WEBM, MKV, AVI, TS and anything else ffmpeg reads. Up to 100 MB."
-      onRun={runTool}
+      uploadLabel="Choose your video"
+      uploadHint={`Most MP4, MOV, MKV and WEBM videos are trimmed on your device, with no upload. Others are uploaded, up to ${MAX_UPLOAD_MB} MB.`}
+      openLocally={openLocally}
+      onRun={trim}
       controls={({ file, busy, run, inputUrl }) => (
-        <Controls key={file.file_id} file={file} busy={busy} run={run} videoUrl={inputUrl} />
+        <Controls
+          key={file.file_id}
+          file={file}
+          busy={busy}
+          run={run}
+          videoUrl={inputUrl}
+          local={file.file_id === LOCAL_FILE_ID ? local : null}
+          trimPercent={trimPercent}
+          onCancel={() => trimming.current?.abort()}
+        />
       )}
     />
   );

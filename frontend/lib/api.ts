@@ -45,6 +45,8 @@ export type ProcessResult = {
   download_token?: string | null;
   /** Text read from the file as Markdown, for tools that extract it (OCR PDF). */
   text?: string | null;
+  /** Object URL of a result made in this browser, which the server knows nothing about. */
+  local_url?: string;
 };
 
 export class ApiError extends Error {

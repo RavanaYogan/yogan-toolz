@@ -22,6 +22,8 @@ type Props = {
   uploadHint?: string;
   accept?: string;
   kind?: UploadKind;
+  /** Takes the file without uploading it, or returns null to have it uploaded. */
+  openLocally?: (file: File) => Promise<UploadedFile | null>;
   /** Renders the tool's controls. Only called once a file has validated. */
   controls: (args: {
     file: UploadedFile;
@@ -104,6 +106,7 @@ export default function SingleFileTool({
   uploadHint,
   accept = "application/pdf",
   kind = "pdf",
+  openLocally,
   controls,
   endpoint,
   onRun,
@@ -129,6 +132,19 @@ export default function SingleFileTool({
   useEffect(() => releaseInputUrl, []);
 
   const upload = useUpload({ kind, onDone: openUploaded, onError: setError });
+
+  async function pick(picked: File) {
+    if (!openLocally) {
+      upload.start([picked]);
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    const local = await openLocally(picked).catch(() => null);
+    setBusy(false);
+    if (local) await openUploaded([local], [picked]);
+    else upload.start([picked]);
+  }
 
   async function openUploaded([uploaded]: UploadedFile[], [picked]: File[]) {
     setBusy(true);
@@ -197,12 +213,12 @@ export default function SingleFileTool({
         />
       ) : !file ? (
         <UploadZone
-          label={uploadLabel}
+          label={busy ? "Opening…" : uploadLabel}
           accept={accept}
           hint={uploadHint}
           disabled={busy}
           upload={upload}
-          onFiles={(selected) => upload.start(selected.slice(0, 1))}
+          onFiles={([picked]) => pick(picked)}
         />
       ) : (
         <div className="rise">
