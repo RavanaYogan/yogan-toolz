@@ -31,7 +31,7 @@ export default function AddAudioToVideoPage() {
     >
       {({ busy, run, setError }) => (
         <>
-          <UploadSlot title="Video" kind="video" accept={VIDEO_ACCEPT} label="Upload your video" hint={VIDEO_HINT} files={video} onChange={setVideo} onError={setError} />
+          <UploadSlot title="Video" kind="video" tool="add-audio-to-video" accept={VIDEO_ACCEPT} label="Upload your video" hint={VIDEO_HINT} files={video} onChange={setVideo} onError={setError} />
           <UploadSlot
             title="Audio to mix in"
             kind="audio"

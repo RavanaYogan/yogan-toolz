@@ -25,6 +25,7 @@ from app.schemas.audio import (
 from app.schemas.common import ProcessResponse
 from app.services.audio_service import resolve_format
 from app.services.file_service import file_service
+from app.services.large_upload_service import require_within_limit
 from app.services.tool_service import resolve_inputs, run_tool
 from app.services.validation_service import ValidationError
 
@@ -135,6 +136,7 @@ def images_to_video(request: ImagesToVideoRequest) -> ProcessResponse:
 @router.post("/replace-video-audio", response_model=ProcessResponse)
 def replace_video_audio(request: ReplaceVideoAudioRequest) -> ProcessResponse:
     video = _get_upload(request.video_id, "video")
+    require_within_limit(video, "replace-video-audio")
     audio = _get_upload(request.audio_id, "audio")
     return run_tool(
         video_replace_audio_processor,
@@ -148,6 +150,7 @@ def replace_video_audio(request: ReplaceVideoAudioRequest) -> ProcessResponse:
 @router.post("/add-audio-to-video", response_model=ProcessResponse)
 def add_audio_to_video(request: AddAudioToVideoRequest) -> ProcessResponse:
     video = _get_upload(request.video_id, "video")
+    require_within_limit(video, "add-audio-to-video")
     audio = _get_upload(request.audio_id, "audio")
     return run_tool(
         video_add_audio_processor,

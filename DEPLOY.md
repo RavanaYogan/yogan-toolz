@@ -94,6 +94,46 @@ The local stack (`docker compose`, ports 8000 and 3000, volume `yogan-data`) and
 hosted container (port 8010, volume `yogan-toolz-hosted-data`) share nothing, so
 either can be rebuilt or stopped without touching the other.
 
+### Large videos (Cloudflare R2, optional)
+
+Videos over 100 MB skip the Funnel: the browser sends them to an R2 bucket in 16 MB
+parts, the API fetches the finished file from there and deletes it from the bucket.
+Without these settings the limit stays 100 MB everywhere.
+
+1. In the Cloudflare dashboard open **R2 object storage** and create a bucket, for
+   example `yogan-toolz-uploads`. Leave public access off.
+2. Bucket **Settings > CORS policy**, with the site's own origin:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://<site>"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["Content-Type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+3. Bucket **Settings > Object lifecycle rules**: delete objects after 1 day, and abort
+   incomplete multipart uploads after 1 day. The API deletes both itself (a finished
+   video at once, an abandoned one after an hour); this covers a server that is off.
+4. R2 overview, **API Tokens > Manage**: create a token with **Object Read & Write** on
+   this bucket only. Add to `api.env`, then re-run the container:
+
+   ```
+   YOGAN_R2_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com
+   YOGAN_R2_BUCKET=yogan-toolz-uploads
+   YOGAN_R2_ACCESS_KEY_ID=<access key id>
+   YOGAN_R2_SECRET_ACCESS_KEY=<secret access key>
+   ```
+
+5. Set `NEXT_PUBLIC_LARGE_VIDEO_MAX_MB=500` on Vercel and redeploy the site. The limit
+   on the API is `YOGAN_LARGE_VIDEO_MAX_BYTES` (500 MB), and one tool can have its own:
+   `YOGAN_LARGE_VIDEO_TOOL_LIMITS={"reverse-video": 104857600, "compress-video": 314572800}`.
+
+The server needs free disk space of three times the video, or it refuses the upload.
+
 ### Alternative: Hugging Face Spaces
 
 Docker Spaces now need a Hugging Face PRO plan, so this path is no longer free. The
@@ -141,6 +181,7 @@ With this path `<api>` is `https://<hf-user>-<space>.hf.space`.
    | `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key |
    | `NEXT_PUBLIC_ENABLE_DOWNLOADS` | `false` |
+   | `NEXT_PUBLIC_LARGE_VIDEO_MAX_MB` | `500`, only once the API has the R2 settings (see "Large videos") |
 
 4. Deploy. If the final domain differs from what you used above, update the Supabase
    URL configuration, `YOGAN_CORS_ORIGINS` on the API (then restart it) and

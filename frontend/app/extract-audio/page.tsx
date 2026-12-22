@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { VIDEO_HINT } from "@/components/AudioControls";
 import SingleFileTool from "@/components/SingleFileTool";
 import { Field, RadioRow, SubmitButton } from "@/components/ui";
 import { VIDEO_ACCEPT, runTool } from "@/lib/api";
@@ -54,7 +55,7 @@ export default function ExtractAudioPage() {
       kind="video"
       accept={VIDEO_ACCEPT}
       uploadLabel="Upload your video"
-      uploadHint="MP4, MOV, WEBM, MKV, AVI and anything else ffmpeg reads. Up to 100 MB."
+      uploadHint={VIDEO_HINT}
       onRun={runTool}
       controls={({ file, busy, run }) => (
         <Controls key={file.file_id} file={file} busy={busy} run={run} />

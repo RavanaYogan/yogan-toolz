@@ -29,7 +29,7 @@ export default function ReplaceVideoAudioPage() {
     >
       {({ busy, run, setError }) => (
         <>
-          <UploadSlot title="Video" kind="video" accept={VIDEO_ACCEPT} label="Upload your video" hint={VIDEO_HINT} files={video} onChange={setVideo} onError={setError} />
+          <UploadSlot title="Video" kind="video" tool="replace-video-audio" accept={VIDEO_ACCEPT} label="Upload your video" hint={VIDEO_HINT} files={video} onChange={setVideo} onError={setError} />
           <UploadSlot
             title="New audio"
             kind="audio"

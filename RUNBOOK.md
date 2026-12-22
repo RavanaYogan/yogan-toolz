@@ -179,6 +179,9 @@ Backend settings read from env with the `YOGAN_` prefix (`backend/src/app/config
 | `YOGAN_WORKSPACE_ROOT` | `~/.local/share/yogan-toolz/workspace` | where uploads and results are written |
 | `YOGAN_WORKSPACE_TTL_SECONDS` | `900` | idle time after which files are purged |
 | `YOGAN_MAX_UPLOAD_BYTES` | `104857600` | 100 MB upload cap. Set `NEXT_PUBLIC_MAX_UPLOAD_MB` on the frontend to match |
+| `YOGAN_R2_ENDPOINT_URL`, `YOGAN_R2_BUCKET`, `YOGAN_R2_ACCESS_KEY_ID`, `YOGAN_R2_SECRET_ACCESS_KEY` | unset | Cloudflare R2 for videos over the upload cap. All four, or such videos are refused. Setup: [DEPLOY.md](DEPLOY.md) |
+| `YOGAN_LARGE_VIDEO_MAX_BYTES` | `524288000` | 500 MB cap per video sent through R2. Set `NEXT_PUBLIC_LARGE_VIDEO_MAX_MB` on the frontend to match |
+| `YOGAN_LARGE_VIDEO_TOOL_LIMITS` | `{"reverse-video": 104857600}` | tools with their own cap, by slug. Setting it replaces the default, so keep `reverse-video` in it |
 | `YOGAN_CORS_ORIGINS` | `["http://localhost:3000"]` | allowed browser origins |
 | `YOGAN_AUDIT_LOG_FILE` | `~/.local/share/yogan-toolz/audit.log` | JSON audit trail, created `0600` |
 | `YOGAN_LOG_FILENAMES` | `false` | log real filenames instead of digests |

@@ -10,7 +10,7 @@ import { VIDEO_ACCEPT, runTool, videoFrames } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
 import { LOCAL_FILE_ID, openLocalVideo } from "@/lib/localTrim";
 import type { LocalVideo } from "@/lib/localTrim";
-import { MAX_UPLOAD_MB } from "@/lib/site";
+import { MAX_VIDEO_MB } from "@/lib/site";
 
 const FILMSTRIP_FRAMES = 10;
 const MIN_CLIP_SECONDS = 0.1;
@@ -440,7 +440,7 @@ export default function TrimVideoPage() {
       kind="video"
       accept={VIDEO_ACCEPT}
       uploadLabel="Choose your video"
-      uploadHint={`Most MP4, MOV, MKV and WEBM videos are trimmed on your device, with no upload. Others are uploaded, up to ${MAX_UPLOAD_MB} MB.`}
+      uploadHint={`Most MP4, MOV, MKV and WEBM videos are trimmed on your device, with no upload. Others are uploaded, up to ${MAX_VIDEO_MB} MB.`}
       openLocally={openLocally}
       onRun={trim}
       controls={({ file, busy, run, inputUrl }) => (
