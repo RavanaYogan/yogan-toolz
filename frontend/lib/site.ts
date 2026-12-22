@@ -21,6 +21,9 @@ export const DOWNLOADS_ENABLED =
 /** Invite-only launch: no public sign-up, only invited emails can use the tools. */
 export const INVITE_ONLY = HOSTED && process.env.NEXT_PUBLIC_INVITE_ONLY === "true";
 
+/** Largest upload in MB. Must match YOGAN_MAX_UPLOAD_BYTES on the API. */
+export const MAX_UPLOAD_MB = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB) || 100;
+
 /** Where invite requests and privacy questions go. */
 export const CONTACT_EMAIL = "p.s.yogan2002@gmail.com";
 

@@ -25,9 +25,17 @@ def upload_file(
             "unlimited, for Folder to ZIP."
         ),
     ),
+    upload_key: str | None = Query(
+        default=None,
+        pattern=r"^[0-9a-f-]{32,36}$",
+        description=(
+            "A random UUID the client picks per file. Sending the file again with "
+            "the same key returns the stored copy instead of adding a second one."
+        ),
+    ),
 ) -> FileUploadResponse:
     stored = file_service.save_upload(
-        file.file, file.filename or "document.pdf", kind=kind
+        file.file, file.filename or "document.pdf", kind=kind, upload_key=upload_key
     )
     return FileUploadResponse(
         file_id=stored.file_id,

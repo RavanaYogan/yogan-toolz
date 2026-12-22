@@ -5,8 +5,9 @@ import { useRef, useState } from "react";
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, runTool, uploadFile } from "@/lib/api";
+import { ApiError, runTool } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
 import { renderThumbnails } from "@/lib/thumbnails";
 import type { Thumbnail } from "@/lib/thumbnails";
 
@@ -19,13 +20,11 @@ export default function OrganizePdfPage() {
   const [result, setResult] = useState<ProcessResult | null>(null);
   const dragIndex = useRef<number | null>(null);
 
-  async function handleFiles(selected: File[]) {
-    const chosen = selected[0];
-    setError(null);
+  const upload = useUpload({ onDone: openPages, onError: setError });
+
+  async function openPages([uploaded]: UploadedFile[], [chosen]: File[]) {
     setBusy(true);
     try {
-      setStatus("Uploading…");
-      const uploaded = await uploadFile(chosen);
       setStatus("Rendering pages…");
       const thumbs = await renderThumbnails(chosen, (done, total) =>
         setStatus(`Rendering page ${done} of ${total}…`),
@@ -107,7 +106,8 @@ export default function OrganizePdfPage() {
           <UploadZone
             label={busy ? status ?? "Working…" : "Upload your document"}
             disabled={busy}
-            onFiles={handleFiles}
+            upload={upload}
+            onFiles={(selected) => upload.start(selected.slice(0, 1))}
           />
           {status && (
             <p className="mt-4 text-center text-sm text-muted">

@@ -548,6 +548,7 @@ Base: `http://localhost:8000/api/v1`. Interactive docs at
 
 ```
 POST /files/upload?kind=pdf|image|video|damaged_pdf
+     &upload_key=<uuid>   optional: repeating an upload with its key returns the stored copy
      multipart file
   -> {file_id, filename, page_count, encrypted, kind, details}
 ```
@@ -723,6 +724,7 @@ structurally rather than by convention. The render prop receives:
 | [lib/api.ts](frontend/lib/api.ts) | typed client: `uploadFile`, `runTool`, `mergePdf`, `mergeVideos`, `socialVideoInfo`, `socialVideoDownload`, `downloadUrl`, `previewUrl`, and an `ApiError` that surfaces the server's `detail` |
 | [lib/tools.ts](frontend/lib/tools.ts) | the registry described above |
 | [lib/thumbnails.ts](frontend/lib/thumbnails.ts) | renders PDF page thumbnails with pdf.js **in the browser** — the file is already there, so previewing needs no upload round-trip. 180px wide, with a progress callback |
+| [lib/useUpload.ts](frontend/lib/useUpload.ts) | one page's upload: progress, cancel and retry. `UploadStatus` draws it; `UploadZone` takes it as `upload` |
 | [lib/credentials.ts](frontend/lib/credentials.ts) | session-only password memory in a module-level variable. Deliberately **not** `localStorage` or `sessionStorage`, both of which write to disk and would leave a PDF password in the browser profile next to the files it opens. It dies on reload, tab close and "Forget" — that is the point, not a limitation |
 
 ### 7.6 Preview versus download
@@ -781,7 +783,7 @@ Backend settings read from the environment with a `YOGAN_` prefix
 |---|---|---|
 | `YOGAN_WORKSPACE_ROOT` | `~/.local/share/yogan-toolz/workspace` | where uploads and results are written |
 | `YOGAN_WORKSPACE_TTL_SECONDS` | `900` | idle time before purge |
-| `YOGAN_MAX_UPLOAD_BYTES` | `104857600` | 100 MB upload cap |
+| `YOGAN_MAX_UPLOAD_BYTES` | `104857600` | 100 MB upload cap. Set `NEXT_PUBLIC_MAX_UPLOAD_MB` on the frontend to match |
 | `YOGAN_CORS_ORIGINS` | `["http://localhost:3000"]` | allowed browser origins |
 | `YOGAN_AUDIT_LOG_FILE` | `~/.local/share/yogan-toolz/audit.log` | audit trail, `0600` |
 | `YOGAN_LOG_FILENAMES` | `false` | log real names instead of digests |

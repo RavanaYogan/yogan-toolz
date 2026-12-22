@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { UploadDoodle } from "@/components/Doodles";
+import UploadStatus from "@/components/UploadStatus";
+import type { Upload } from "@/lib/useUpload";
 
 type Props = {
   label: string;
@@ -13,6 +15,8 @@ type Props = {
   hint?: string;
   /** Pick or drop whole folders. Every file inside comes through, however deep. */
   directory?: boolean;
+  /** The page's upload. While it runs, its progress takes the place of the button. */
+  upload?: Upload;
   /** `paths` holds each file's path inside the picked folder, or its bare name. */
   onFiles: (files: File[], paths: string[]) => void;
 };
@@ -66,11 +70,14 @@ export default function UploadZone({
   label,
   accept = "application/pdf",
   multiple = false,
-  disabled = false,
+  disabled: disabledByPage = false,
   hint,
   directory = false,
+  upload,
   onFiles,
 }: Props) {
+  const uploading = Boolean(upload?.progress);
+  const disabled = disabledByPage || uploading;
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -152,7 +159,7 @@ export default function UploadZone({
       }}
       className={`glass relative overflow-hidden p-12 text-center transition-colors ${
         dragging ? "bg-ink/[0.06]" : ""
-      } ${disabled ? "opacity-60" : ""}`}
+      } ${disabledByPage ? "opacity-60" : ""}`}
     >
       {/* Only drawn while a file is over the pane: the target is unmistakable. */}
       <span
@@ -168,18 +175,23 @@ export default function UploadZone({
         </span>
       </div>
 
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => inputRef.current?.click()}
-        className="btn-liquid px-8 py-4 text-lg font-semibold"
-      >
-        {label}
-      </button>
+      {!uploading && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+          className="btn-liquid px-8 py-4 text-lg font-semibold"
+        >
+          {label}
+        </button>
+      )}
+      {upload && <UploadStatus upload={upload} />}
 
-      <p className="mt-4 text-sm text-muted">
-        or drop or paste (Ctrl+V) {directory ? "a folder" : multiple ? "files" : "a file"} here
-      </p>
+      {!uploading && (
+        <p className="mt-4 text-sm text-muted">
+          or drop or paste (Ctrl+V) {directory ? "a folder" : multiple ? "files" : "a file"} here
+        </p>
+      )}
       {hint && <p className="mt-1 text-xs text-faint">{hint}</p>}
 
       <input

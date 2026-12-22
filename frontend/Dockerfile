@@ -9,6 +9,8 @@ COPY . .
 # Baked into the bundle at build time: the browser calls the API directly.
 ARG NEXT_PUBLIC_API_BASE=http://localhost:8000
 ENV NEXT_PUBLIC_API_BASE=$NEXT_PUBLIC_API_BASE
+ARG NEXT_PUBLIC_MAX_UPLOAD_MB=100
+ENV NEXT_PUBLIC_MAX_UPLOAD_MB=$NEXT_PUBLIC_MAX_UPLOAD_MB
 RUN npm run build
 
 FROM node:24-slim

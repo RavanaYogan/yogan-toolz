@@ -7,8 +7,9 @@ import type { ReactNode } from "react";
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, imagePreviewUrl, uploadFile } from "@/lib/api";
+import { ApiError, imagePreviewUrl } from "@/lib/api";
 import type { ProcessResult, UploadKind, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
 
 type Props = {
   title: string;
@@ -127,30 +128,24 @@ export default function SingleFileTool({
 
   useEffect(() => releaseInputUrl, []);
 
-  async function handleFiles(selected: File[]) {
-    setError(null);
+  const upload = useUpload({ kind, onDone: openUploaded, onError: setError });
+
+  async function openUploaded([uploaded]: UploadedFile[], [picked]: File[]) {
     setBusy(true);
     try {
-      const uploaded = await uploadFile(selected[0], kind);
       releaseInputUrl();
       if (kind === "image" || kind === "audio" || kind === "video") {
         const url =
           kind === "image"
-            ? await imagePreviewUrl(selected[0], uploaded)
-            : URL.createObjectURL(selected[0]);
+            ? await imagePreviewUrl(picked, uploaded)
+            : URL.createObjectURL(picked);
         inputUrlRef.current = url;
         setInputUrl(url);
       } else {
         setInputUrl(null);
       }
-      setSourceFile(selected[0]);
+      setSourceFile(picked);
       setFile(uploaded);
-    } catch (uploadError) {
-      setError(
-        uploadError instanceof ApiError
-          ? uploadError.message
-          : "Upload failed. Please try again.",
-      );
     } finally {
       setBusy(false);
     }
@@ -202,11 +197,12 @@ export default function SingleFileTool({
         />
       ) : !file ? (
         <UploadZone
-          label={busy ? "Uploading…" : uploadLabel}
+          label={uploadLabel}
           accept={accept}
           hint={uploadHint}
           disabled={busy}
-          onFiles={handleFiles}
+          upload={upload}
+          onFiles={(selected) => upload.start(selected.slice(0, 1))}
         />
       ) : (
         <div className="rise">

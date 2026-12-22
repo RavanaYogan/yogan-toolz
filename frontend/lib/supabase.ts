@@ -20,11 +20,19 @@ export const supabase: SupabaseClient | null = HOSTED
     )
   : null;
 
-/** A fresh access token for the API, refreshed by supabase-js when close to expiry. */
-export async function getAccessToken(): Promise<string | null> {
+/**
+ * A fresh access token for the API, refreshed by supabase-js when close to expiry.
+ * `minimumSeconds` renews it sooner, for a request that runs that long.
+ */
+export async function getAccessToken(minimumSeconds = 0): Promise<string | null> {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
+  const session = data.session;
+  if (session && (session.expires_at ?? 0) - Date.now() / 1000 < minimumSeconds) {
+    const { data: renewed } = await supabase.auth.refreshSession();
+    if (renewed.session) return renewed.session.access_token;
+  }
+  return session?.access_token ?? null;
 }
 
 /** Where a sign-in should land afterwards: only same-site paths, never an open redirect. */

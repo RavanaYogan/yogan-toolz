@@ -1,7 +1,9 @@
 """Upload intake and result registration. The only place files enter the workspace."""
 
+import hashlib
 import logging
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
@@ -18,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 _UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9._-]")
 CHUNK_SIZE = 1024 * 1024
+#: Keyed uploads take one of these locks, so a retry waits for the attempt it repeats.
+_KEY_LOCKS = [threading.Lock() for _ in range(64)]
 
 
 @dataclass(frozen=True)
@@ -50,13 +54,41 @@ def _owned(meta: dict) -> bool:
     return meta.get("owner") == current_owner.get()
 
 
+def _keyed_file_id(upload_key: str, kind: str) -> str:
+    """The id every attempt of one upload shares. Another user's same key differs."""
+    seed = f"{current_owner.get()}:{kind}:{upload_key}"
+    return hashlib.sha256(seed.encode()).hexdigest()[:32]
+
+
 class FileService:
     def __init__(self):
         self.workspace = workspace_service
         self.validator = validation_service
 
     def save_upload(
-        self, source: BinaryIO, filename: str, kind: str = "pdf"
+        self,
+        source: BinaryIO,
+        filename: str,
+        kind: str = "pdf",
+        upload_key: str | None = None,
+    ) -> StoredFile:
+        """Store an upload. One repeated with the same key returns the first copy."""
+        if upload_key is None:
+            return self._store_upload(source, filename, kind)
+
+        file_id = _keyed_file_id(upload_key, kind)
+        with _KEY_LOCKS[int(file_id, 16) % len(_KEY_LOCKS)]:
+            try:
+                return self.get_upload(file_id)
+            except ValidationError:
+                pass  # Not stored yet, or already expired - store it now.
+            leftover = self.workspace.entry_path(UPLOADS, file_id)
+            if leftover is not None:
+                self.workspace.delete_entry(leftover)
+            return self._store_upload(source, filename, kind, file_id)
+
+    def _store_upload(
+        self, source: BinaryIO, filename: str, kind: str, file_id: str | None = None
     ) -> StoredFile:
         """Stream an upload to disk, validate it, and register its metadata.
 
@@ -77,7 +109,7 @@ class FileService:
         if kind not in ("pdf", "image", "video", "audio", "text", "zip", "damaged_pdf", "any"):
             raise ValueError(f"Unknown upload kind: {kind}")
 
-        file_id, entry_dir = self.workspace.create_entry(UPLOADS)
+        file_id, entry_dir = self.workspace.create_entry(UPLOADS, file_id)
         clean_name = safe_filename(filename, fallback="upload")
         target = entry_dir / clean_name
 
