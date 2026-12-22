@@ -48,6 +48,8 @@ dependencies = [
     "python-pptx>=1.0",
     # HTML to PDF and EPUB to PDF (BSD). Needs the system Pango library; see Dockerfile.
     "weasyprint>=66",
+    # Large video uploads: signs and joins multipart uploads to Cloudflare R2 (Apache-2.0).
+    "boto3>=1.40",
 ]
 
 [dependency-groups]

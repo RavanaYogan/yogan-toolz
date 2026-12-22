@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings
 
 
@@ -44,6 +44,17 @@ class Settings(BaseSettings):
     #: Cap for kind=any uploads (Folder to ZIP). None keeps them unlimited,
     #: which only makes sense on your own machine.
     max_unchecked_upload_bytes: int | None = None
+    #: Cloudflare R2, for videos over max_upload_bytes: the browser sends them
+    #: there in parts. All four are needed; without them such videos are refused.
+    r2_endpoint_url: str | None = None
+    r2_bucket: str | None = None
+    r2_access_key_id: str | None = None
+    r2_secret_access_key: SecretStr | None = None
+    large_video_max_bytes: int = 500 * 1024 * 1024
+    #: Tools with their own limit, by slug, as JSON:
+    #: YOGAN_LARGE_VIDEO_TOOL_LIMITS='{"compress-video": 314572800}'.
+    #: Reverse holds every frame in memory, so it stays at the ordinary limit.
+    large_video_tool_limits: dict[str, int] = {"reverse-video": 100 * 1024 * 1024}
     #: Most pages one OCR PDF run will recognise, at about 3 s a page on a laptop
     #: CPU. None means 30 in hosted mode, so one request cannot hold a small
     #: server for minutes, and no limit on your own machine.

@@ -131,7 +131,7 @@ export default function SingleFileTool({
 
   useEffect(() => releaseInputUrl, []);
 
-  const upload = useUpload({ kind, onDone: openUploaded, onError: setError });
+  const upload = useUpload({ kind, tool: endpoint, onDone: openUploaded, onError: setError });
 
   async function pick(picked: File) {
     if (!openLocally) {

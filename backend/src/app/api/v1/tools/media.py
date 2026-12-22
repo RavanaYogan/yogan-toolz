@@ -41,6 +41,7 @@ from app.schemas.media import (
 )
 from app.services import ffmpeg_service, social_video_service
 from app.services.file_service import file_service
+from app.services.large_upload_service import require_within_limit
 from app.services.tool_service import resolve_inputs, run_tool
 from app.services.validation_service import ValidationError, validation_service
 
@@ -56,16 +57,18 @@ def _require_downloads() -> None:
         raise HTTPException(status_code=404, detail="Not found")
 
 
-def _get_video(file_id: str):
+def _get_video(file_id: str, tool: str | None = None):
     stored = file_service.get_upload(file_id)
     if stored.kind != "video":
         raise ValidationError(f"'{stored.filename}' was not uploaded as a video.")
+    if tool is not None:
+        require_within_limit(stored, tool)
     return stored
 
 
 @router.post("/video-to-gif", response_model=ProcessResponse)
 def video_to_gif(request: VideoToGifRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "video-to-gif")
 
     return run_tool(
         video_to_gif_processor,
@@ -85,7 +88,7 @@ def video_to_gif(request: VideoToGifRequest) -> ProcessResponse:
 
 @router.post("/trim-video", response_model=ProcessResponse)
 def trim_video(request: TrimVideoRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "trim-video")
 
     return run_tool(
         video_trim_processor,
@@ -98,7 +101,7 @@ def trim_video(request: TrimVideoRequest) -> ProcessResponse:
 
 @router.post("/compress-video", response_model=ProcessResponse)
 def compress_video(request: CompressVideoRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "compress-video")
 
     return run_tool(
         video_compress_processor,
@@ -111,7 +114,7 @@ def compress_video(request: CompressVideoRequest) -> ProcessResponse:
 
 @router.post("/convert-video", response_model=ProcessResponse)
 def convert_video(request: ConvertVideoRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "convert-video")
 
     return run_tool(
         video_convert_processor,
@@ -123,7 +126,7 @@ def convert_video(request: ConvertVideoRequest) -> ProcessResponse:
 
 @router.post("/extract-audio", response_model=ProcessResponse)
 def extract_audio(request: ExtractAudioRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "extract-audio")
 
     return run_tool(
         video_extract_audio_processor,
@@ -136,6 +139,8 @@ def extract_audio(request: ExtractAudioRequest) -> ProcessResponse:
 @router.post("/merge-video", response_model=ProcessResponse)
 def merge_video(request: MergeVideoRequest) -> ProcessResponse:
     inputs = resolve_inputs(request.file_ids, kind="video")
+    for file_id in request.file_ids:
+        require_within_limit(file_service.get_upload(file_id), "merge-video")
     suffix = video_merge_processor.output_suffix(inputs)
 
     return run_tool(video_merge_processor, f"merged{suffix}", input_paths=inputs)
@@ -160,7 +165,7 @@ def video_frames(request: VideoFramesRequest) -> VideoFramesResponse:
 
 @router.post("/rotate-video", response_model=ProcessResponse)
 def rotate_video(request: RotateVideoRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "rotate-video")
 
     return run_tool(
         video_rotate_processor,
@@ -172,7 +177,7 @@ def rotate_video(request: RotateVideoRequest) -> ProcessResponse:
 
 @router.post("/crop-video", response_model=ProcessResponse)
 def crop_video(request: CropVideoRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "crop-video")
 
     return run_tool(
         video_crop_processor,
@@ -187,7 +192,7 @@ def crop_video(request: CropVideoRequest) -> ProcessResponse:
 
 @router.post("/reverse-video", response_model=ProcessResponse)
 def reverse_video(request: ReverseVideoRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "reverse-video")
 
     return run_tool(
         video_reverse_processor,
@@ -198,7 +203,7 @@ def reverse_video(request: ReverseVideoRequest) -> ProcessResponse:
 
 @router.post("/speed-video", response_model=ProcessResponse)
 def speed_video(request: SpeedVideoRequest) -> ProcessResponse:
-    stored = _get_video(request.file_id)
+    stored = _get_video(request.file_id, "speed-video")
 
     return run_tool(
         video_speed_processor,

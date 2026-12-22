@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ApiError, uploadMany } from "@/lib/api";
+import { ApiError, UPLOAD_CANCELLED, uploadMany } from "@/lib/api";
 import type { UploadKind, UploadProgress, UploadedFile } from "@/lib/api";
 
 export type Upload = {
@@ -17,10 +17,13 @@ export type Upload = {
 /** One upload at a time for a page: its progress, cancelling and retrying. */
 export function useUpload({
   kind = "pdf",
+  tool,
   onDone,
   onError,
 }: {
   kind?: UploadKind;
+  /** The tool's slug, for videos: they may be larger than other uploads. */
+  tool?: string;
   onDone: (uploaded: UploadedFile[], files: File[]) => void | Promise<void>;
   onError: (message: string | null) => void;
 }): Upload {
@@ -39,7 +42,7 @@ export function useUpload({
     setFailed(null);
     setProgress({ phase: "uploading", percent: 0, done: 0, total: files.length });
     try {
-      const uploaded = await uploadMany(files, kind, setProgress, current.signal);
+      const uploaded = await uploadMany(files, kind, setProgress, current.signal, tool);
       setProgress(null);
       await onDone(uploaded, files);
     } catch (uploadError) {
@@ -57,7 +60,7 @@ export function useUpload({
   return {
     progress,
     start,
-    cancel: () => controller.current?.abort(),
+    cancel: () => controller.current?.abort(UPLOAD_CANCELLED),
     retry: failed && (() => void start(failed)),
   };
 }

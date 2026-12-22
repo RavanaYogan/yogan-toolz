@@ -26,6 +26,7 @@ function describe(file: UploadedFile): string {
 export default function UploadSlot({
   title,
   kind,
+  tool,
   accept,
   label,
   hint,
@@ -37,6 +38,8 @@ export default function UploadSlot({
 }: {
   title: string;
   kind: UploadKind;
+  /** The tool's slug, for videos: they may be larger than other uploads. */
+  tool?: string;
   accept: string;
   label: string;
   hint?: string;
@@ -48,6 +51,7 @@ export default function UploadSlot({
 }) {
   const upload = useUpload({
     kind,
+    tool,
     onDone: (uploaded) => onChange(multiple ? [...files, ...uploaded] : uploaded),
     onError,
   });

@@ -1,13 +1,14 @@
 "use client";
 
 import { Field, RadioRow, Slider } from "@/components/ui";
+import { MAX_VIDEO_MB } from "@/lib/site";
 
 export type AudioFormat = "same" | "mp3" | "wav" | "m4a" | "aac";
 
 export const AUDIO_ACCEPT = "audio/*,video/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma";
 export const AUDIO_HINT =
   "MP3, WAV, M4A, AAC, FLAC, OGG and anything else ffmpeg plays. Up to 100 MB.";
-export const VIDEO_HINT = "MP4, MOV, WEBM, MKV, AVI and anything else ffmpeg reads. Up to 100 MB.";
+export const VIDEO_HINT = `MP4, MOV, WEBM, MKV, AVI and anything else ffmpeg reads. Up to ${MAX_VIDEO_MB} MB.`;
 
 const FORMAT_OPTIONS: { value: AudioFormat; label: string; hint?: string }[] = [
   { value: "same", label: "Same as upload", hint: "MP3 when the upload's format cannot be written." },

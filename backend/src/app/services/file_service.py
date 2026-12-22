@@ -54,7 +54,7 @@ def _owned(meta: dict) -> bool:
     return meta.get("owner") == current_owner.get()
 
 
-def _keyed_file_id(upload_key: str, kind: str) -> str:
+def keyed_file_id(upload_key: str, kind: str) -> str:
     """The id every attempt of one upload shares. Another user's same key differs."""
     seed = f"{current_owner.get()}:{kind}:{upload_key}"
     return hashlib.sha256(seed.encode()).hexdigest()[:32]
@@ -71,12 +71,22 @@ class FileService:
         filename: str,
         kind: str = "pdf",
         upload_key: str | None = None,
+        limit: int | None = None,
     ) -> StoredFile:
-        """Store an upload. One repeated with the same key returns the first copy."""
-        if upload_key is None:
-            return self._store_upload(source, filename, kind)
+        """Store an upload. One repeated with the same key returns the first copy.
 
-        file_id = _keyed_file_id(upload_key, kind)
+        `limit` replaces the ordinary size limit, for large videos.
+        """
+        if limit is None:
+            limit = (
+                settings.max_unchecked_upload_bytes
+                if kind == "any"
+                else settings.max_upload_bytes
+            )
+        if upload_key is None:
+            return self._store_upload(source, filename, kind, limit)
+
+        file_id = keyed_file_id(upload_key, kind)
         with _KEY_LOCKS[int(file_id, 16) % len(_KEY_LOCKS)]:
             try:
                 return self.get_upload(file_id)
@@ -85,10 +95,15 @@ class FileService:
             leftover = self.workspace.entry_path(UPLOADS, file_id)
             if leftover is not None:
                 self.workspace.delete_entry(leftover)
-            return self._store_upload(source, filename, kind, file_id)
+            return self._store_upload(source, filename, kind, limit, file_id)
 
     def _store_upload(
-        self, source: BinaryIO, filename: str, kind: str, file_id: str | None = None
+        self,
+        source: BinaryIO,
+        filename: str,
+        kind: str,
+        limit: int | None,
+        file_id: str | None = None,
     ) -> StoredFile:
         """Stream an upload to disk, validate it, and register its metadata.
 
@@ -113,11 +128,6 @@ class FileService:
         clean_name = safe_filename(filename, fallback="upload")
         target = entry_dir / clean_name
 
-        limit = (
-            settings.max_unchecked_upload_bytes
-            if kind == "any"
-            else settings.max_upload_bytes
-        )
         try:
             written = 0
             # secure_open creates the file owner-only from the outset.

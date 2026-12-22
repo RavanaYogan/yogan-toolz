@@ -1,4 +1,4 @@
-import { HOSTED, MAX_UPLOAD_MB } from "@/lib/site";
+import { HOSTED, MAX_UPLOAD_MB, MAX_VIDEO_MB } from "@/lib/site";
 import { getAccessToken, supabase } from "@/lib/supabase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
@@ -118,22 +118,27 @@ async function readError(response: Response): Promise<string> {
   return "Something went wrong. Please try again.";
 }
 
+const MEGABYTE = 1024 * 1024;
+
 /** Rejects a file the server would refuse, before any of it is sent. */
-function checkSize(file: File, kind: UploadKind) {
+function checkSize(file: File, kind: UploadKind, tool?: string) {
   // Self-hosted servers take "any" files at every size.
   if (kind === "any" && !HOSTED) return;
-  const megabyte = 1024 * 1024;
-  if (file.size > MAX_UPLOAD_MB * megabyte) {
+  const limit = kind === "video" && tool ? MAX_VIDEO_MB : MAX_UPLOAD_MB;
+  if (file.size > limit * MEGABYTE) {
     // Rounded up, so a file one byte over never reads as exactly the limit.
-    const size = (Math.ceil((file.size / megabyte) * 10) / 10).toFixed(1);
-    const shown = Number(size) > MAX_UPLOAD_MB ? size : String(MAX_UPLOAD_MB);
-    throw new ApiError(`${file.name} is ${shown} MB. The limit is ${MAX_UPLOAD_MB} MB per file.`);
+    const size = (Math.ceil((file.size / MEGABYTE) * 10) / 10).toFixed(1);
+    const shown = Number(size) > limit ? size : String(limit);
+    throw new ApiError(`${file.name} is ${shown} MB. The limit is ${limit} MB per file.`);
   }
 }
 
 export type UploadProgress = {
-  /** "checking" once every byte is sent and only the server is still working. */
-  phase: "uploading" | "checking";
+  /**
+   * Once every byte is sent only the server is still working: "fetching" a large
+   * video from storage, with its own percentage, or "checking" the file.
+   */
+  phase: "uploading" | "fetching" | "checking";
   percent: number;
   done: number;
   total: number;
@@ -165,7 +170,7 @@ function attemptFor(file: File, kind: UploadKind) {
   return attempt;
 }
 
-/** A POST that reports how much of the body has been sent, which fetch cannot do. */
+/** A request that reports how much of the body has been sent, which fetch cannot do. */
 function sendWithProgress(
   url: string,
   init: RequestInit,
@@ -205,7 +210,7 @@ function sendWithProgress(
       timer = window.setTimeout(lost, milliseconds);
     }
 
-    request.open("POST", url);
+    request.open(init.method ?? "POST", url);
     new Headers(init.headers).forEach((value, name) => request.setRequestHeader(name, value));
     request.upload.onprogress = (event) => {
       started = true;
@@ -222,8 +227,279 @@ function sendWithProgress(
     request.onerror = lost;
     signal?.addEventListener("abort", cancel);
     expectNewsWithin(STALLED_MS);
-    request.send(init.body as FormData);
+    request.send(init.body as FormData | Blob);
   });
+}
+
+/** Abort reason for the Cancel button. Any other abort leaves a large upload resumable. */
+export const UPLOAD_CANCELLED = "cancelled";
+
+type LargeUpload = {
+  upload_id: string;
+  state: "uploading" | "fetching" | "ready" | "failed";
+  part_bytes: number;
+  part_count: number;
+  uploaded_parts: number[];
+  percent: number;
+  error: string | null;
+  retryable: boolean;
+  file: UploadedFile | null;
+};
+
+const PART_CONCURRENCY = 4;
+/** Tries per part, waiting 1, 2, 4 and 8 seconds in between. */
+const PART_ATTEMPTS = 5;
+/** Links per request, the most the server signs at once. */
+const LINK_BATCH = 32;
+/** Links work for 15 minutes. Older than this they are signed again. */
+const LINK_FRESH_MS = 10 * 60_000;
+const FETCH_POLL_MS = 3000;
+/** Times the server may report parts missing after all were sent. */
+const COMPLETE_ROUNDS = 3;
+
+async function largeUploadRequest<Reply = LargeUpload>(
+  path: string,
+  init: RequestInit,
+  payload?: Record<string, unknown>,
+): Promise<Reply> {
+  const response = await apiFetch(`${API_BASE}/api/v1/large-uploads${path}`, {
+    ...init,
+    ...(payload && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  });
+  if (!response.ok) {
+    throw new ApiError(await readError(response), response.status >= 500 || response.status === 429);
+  }
+  return response.json();
+}
+
+function pause(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      window.clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, milliseconds);
+    if (signal?.aborted) stop();
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/** Repeats `work` while it fails in a way that may pass. */
+async function persist<Result>(work: () => Promise<Result>, signal?: AbortSignal): Promise<Result> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (workError) {
+      const passing = !(workError instanceof ApiError) || workError.retryable;
+      if (signal?.aborted || !passing || attempt === PART_ATTEMPTS) throw workError;
+    }
+    await pause(1000 * 2 ** (attempt - 1), signal);
+  }
+}
+
+let largeUploadTurn: Promise<void> = Promise.resolve();
+
+/** Large uploads run one after another: each already fills the connection. */
+async function inTurn<Result>(work: () => Promise<Result>, signal?: AbortSignal): Promise<Result> {
+  const previous = largeUploadTurn;
+  let release = () => {};
+  const finished = new Promise<void>((resolve) => (release = resolve));
+  largeUploadTurn = previous.then(() => finished);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      if (signal?.aborted) reject(signal.reason);
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      previous.then(resolve);
+    });
+    return await work();
+  } finally {
+    release();
+  }
+}
+
+/**
+ * Where this browser remembers a file's upload key, so picking the file again
+ * after a reload resumes it. A digest, to keep file names off the disk.
+ */
+async function resumeEntry(file: File): Promise<string | null> {
+  // Digests need a secure page. Without one an upload resumes only until a reload.
+  if (!crypto.subtle) return null;
+  const facts = new TextEncoder().encode(`${file.size}:${file.lastModified}:${file.name}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", facts));
+  return `large-upload:${Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Sends every part the server does not have yet, a few at a time. */
+async function sendParts(
+  file: File,
+  { upload_id, part_bytes, part_count, uploaded_parts }: LargeUpload,
+  onProgress: (progress: UploadProgress) => void,
+  signal?: AbortSignal,
+) {
+  const slice = (part: number) => file.slice((part - 1) * part_bytes, part * part_bytes);
+  const sentBytes = new Map(uploaded_parts.map((part) => [part, slice(part).size]));
+  const unfinished = Array.from({ length: part_count }, (_, index) => index + 1).filter(
+    (part) => !sentBytes.has(part),
+  );
+  const queue = [...unfinished];
+
+  const group = new AbortController();
+  const cancel = () => group.abort(signal?.reason);
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel);
+
+  function report() {
+    const sent = [...sentBytes.values()].reduce((sum, bytes) => sum + bytes, 0);
+    const percent = Math.min(Math.floor((sent / file.size) * 100), 99);
+    onProgress({ phase: "uploading", percent, done: 0, total: 1 });
+  }
+
+  const links = new Map<number, string>();
+  let signedAt = 0;
+  let signing: Promise<void> | null = null;
+
+  async function signLinks() {
+    const { urls } = await largeUploadRequest<{ urls: Record<string, string> }>(
+      `/${upload_id}/parts`,
+      { method: "POST", signal: group.signal },
+      { part_numbers: unfinished.slice(0, LINK_BATCH) },
+    );
+    Object.entries(urls).forEach(([part, url]) => links.set(Number(part), url));
+    signedAt = Date.now();
+  }
+
+  async function linkFor(part: number): Promise<string> {
+    if (!links.has(part) || Date.now() - signedAt > LINK_FRESH_MS) {
+      signing ??= signLinks().finally(() => (signing = null));
+      await signing;
+    }
+    return links.get(part)!;
+  }
+
+  async function sendPart(part: number) {
+    const body = slice(part);
+    try {
+      const url = await linkFor(part);
+      const response = await sendWithProgress(
+        url,
+        { method: "PUT", body, signal: group.signal },
+        (bytes) => {
+          sentBytes.set(part, bytes);
+          report();
+        },
+      );
+      if (!response.ok) {
+        links.delete(part);
+        throw new ApiError("The upload storage refused a part. Try again.", true);
+      }
+      sentBytes.set(part, body.size);
+      unfinished.splice(unfinished.indexOf(part), 1);
+    } catch (partError) {
+      sentBytes.delete(part);
+      if (partError instanceof ApiError) throw partError;
+      throw new ApiError("The connection was lost during the upload. Check it, then try again.", true);
+    }
+  }
+
+  async function worker() {
+    for (let part = queue.shift(); part !== undefined; part = queue.shift()) {
+      const current = part;
+      await persist(() => sendPart(current), group.signal);
+    }
+  }
+
+  report();
+  try {
+    await Promise.all(Array.from({ length: PART_CONCURRENCY }, worker));
+  } catch (partError) {
+    group.abort(partError);
+    throw partError;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+/**
+ * Uploads a large video straight to storage in parts, then waits for the server
+ * to fetch it. Parts that already arrived are never sent again.
+ */
+async function uploadInParts(
+  file: File,
+  tool: string,
+  attempt: { key: string },
+  onProgress: (progress: UploadProgress) => void,
+  signal?: AbortSignal,
+): Promise<UploadedFile> {
+  const entry = await resumeEntry(file);
+  const remembered = entry && browserStorage()?.getItem(entry);
+  if (remembered) attempt.key = remembered;
+  else if (entry) browserStorage()?.setItem(entry, attempt.key);
+  const forget = () => {
+    if (entry) browserStorage()?.removeItem(entry);
+  };
+
+  onProgress({ phase: "uploading", percent: 0, done: 0, total: 1 });
+  let upload: LargeUpload | null = null;
+  try {
+    upload = await largeUploadRequest<LargeUpload>(
+      "",
+      { method: "POST", signal },
+      { filename: file.name, size: file.size, tool, upload_key: attempt.key },
+    );
+    const path = `/${upload.upload_id}`;
+    for (let round = 0; upload.state === "uploading"; round++) {
+      if (round === COMPLETE_ROUNDS) {
+        throw new ApiError("Some parts of the video did not arrive. Try again.", true);
+      }
+      await sendParts(file, upload, onProgress, signal);
+      upload = await persist<LargeUpload>(
+        () => largeUploadRequest(`${path}/complete`, { method: "POST", signal }),
+        signal,
+      );
+    }
+    while (upload.state === "fetching") {
+      onProgress({ phase: "fetching", percent: upload.percent, done: 0, total: 1 });
+      await pause(FETCH_POLL_MS, signal);
+      upload = await persist<LargeUpload>(
+        () => largeUploadRequest(path, { method: "GET", signal }),
+        signal,
+      );
+    }
+    if (!upload.file) {
+      throw new ApiError(upload.error ?? "Upload failed. Please try again.", upload.retryable);
+    }
+    forget();
+    return upload.file;
+  } catch (uploadError) {
+    if (signal?.aborted && signal.reason === UPLOAD_CANCELLED) {
+      forget();
+      // A fresh key next time, so this cleanup can never hit a new upload.
+      attempts.delete(file);
+      if (upload) {
+        void apiFetch(`${API_BASE}/api/v1/large-uploads/${upload.upload_id}/abort`, {
+          method: "POST",
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } else if (uploadError instanceof ApiError && !uploadError.retryable) {
+      forget();
+    }
+    throw uploadError;
+  }
 }
 
 /**
@@ -235,10 +511,17 @@ export async function uploadFile(
   kind: UploadKind = "pdf",
   onProgress: (progress: UploadProgress) => void = () => {},
   signal?: AbortSignal,
+  /** The tool's slug, for videos: they may be larger than other uploads. */
+  tool?: string,
 ): Promise<UploadedFile> {
-  checkSize(file, kind);
+  checkSize(file, kind, tool);
   const attempt = attemptFor(file, kind);
   if (attempt.stored && Date.now() - attempt.at < REUSE_MS) return attempt.stored;
+  if (tool && kind === "video" && file.size > MAX_UPLOAD_MB * MEGABYTE) {
+    attempt.stored = await inTurn(() => uploadInParts(file, tool, attempt, onProgress, signal), signal);
+    attempt.at = Date.now();
+    return attempt.stored;
+  }
 
   const form = new FormData();
   form.append("file", file);
@@ -297,8 +580,9 @@ export async function uploadMany(
   kind: UploadKind,
   onProgress: (progress: UploadProgress) => void,
   signal?: AbortSignal,
+  tool?: string,
 ): Promise<UploadedFile[]> {
-  files.forEach((file) => checkSize(file, kind));
+  files.forEach((file) => checkSize(file, kind, tool));
   const uploaded: UploadedFile[] = new Array(files.length);
   const progress: UploadProgress[] = files.map(() => ({ phase: "uploading", percent: 0, done: 0, total: 1 }));
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
@@ -312,7 +596,11 @@ export async function uploadMany(
 
   function report() {
     const sent = progress.reduce((sum, { percent }, index) => sum + (files[index].size * percent) / 100, 0);
-    const allSent = progress.every(({ phase }) => phase === "checking");
+    const allSent = progress.every(({ phase }) => phase !== "uploading");
+    if (allSent && files.length === 1) {
+      onProgress({ ...progress[0], done });
+      return;
+    }
     onProgress({
       phase: allSent ? "checking" : "uploading",
       percent: allSent ? 100 : Math.min(Math.floor((sent / (totalBytes || 1)) * 100), 99),
@@ -329,7 +617,7 @@ export async function uploadMany(
         progress[index] = change;
         report();
       };
-      uploaded[index] = await uploadFile(files[index], kind, update, group.signal);
+      uploaded[index] = await uploadFile(files[index], kind, update, group.signal, tool);
       done += 1;
       update({ phase: "checking", percent: 100, done: 1, total: 1 });
     }
