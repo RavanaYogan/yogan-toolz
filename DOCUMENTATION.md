@@ -781,7 +781,7 @@ Backend settings read from the environment with a `YOGAN_` prefix
 |---|---|---|
 | `YOGAN_WORKSPACE_ROOT` | `~/.local/share/yogan-toolz/workspace` | where uploads and results are written |
 | `YOGAN_WORKSPACE_TTL_SECONDS` | `900` | idle time before purge |
-| `YOGAN_MAX_UPLOAD_BYTES` | `104857600` | 100 MB upload cap |
+| `YOGAN_MAX_UPLOAD_BYTES` | `104857600` | 100 MB upload cap. Set `NEXT_PUBLIC_MAX_UPLOAD_MB` on the frontend to match |
 | `YOGAN_CORS_ORIGINS` | `["http://localhost:3000"]` | allowed browser origins |
 | `YOGAN_AUDIT_LOG_FILE` | `~/.local/share/yogan-toolz/audit.log` | audit trail, `0600` |
 | `YOGAN_LOG_FILENAMES` | `false` | log real names instead of digests |

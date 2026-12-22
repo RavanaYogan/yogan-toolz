@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 
 import { formatSeconds } from "@/components/SingleFileTool";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, uploadMany } from "@/lib/api";
+import { ApiError, uploadMany, uploadStatus } from "@/lib/api";
 import type { UploadKind, UploadedFile } from "@/lib/api";
 
 function describe(file: UploadedFile): string {
@@ -46,6 +46,7 @@ export default function UploadSlot({
   onError: (message: string | null) => void;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [percent, setPercent] = useState(0);
   const addMoreRef = useRef<HTMLInputElement>(null);
 
   async function handleFiles(selected: File[]) {
@@ -55,7 +56,7 @@ export default function UploadSlot({
     try {
       const room = max ? Math.max(max - files.length, 0) : selected.length;
       const picked = multiple ? selected.slice(0, room) : selected.slice(0, 1);
-      const uploaded = await uploadMany(picked, kind, () => {});
+      const uploaded = await uploadMany(picked, kind, (_, sent) => setPercent(sent));
       onChange(multiple ? [...files, ...uploaded] : uploaded);
     } catch (uploadError) {
       onError(
@@ -79,7 +80,7 @@ export default function UploadSlot({
       <h2 className="mb-2.5 text-sm font-medium">{title}</h2>
       {files.length === 0 ? (
         <UploadZone
-          label={uploading ? "Uploading…" : label}
+          label={uploading ? uploadStatus(percent) : label}
           accept={accept}
           hint={hint}
           multiple={multiple}
@@ -137,7 +138,7 @@ export default function UploadSlot({
                 onClick={() => addMoreRef.current?.click()}
                 className="mt-3 text-sm text-accent transition-opacity hover:opacity-75 disabled:opacity-40"
               >
-                {uploading ? "Uploading…" : "+ Add more"}
+                {uploading ? uploadStatus(percent) : "+ Add more"}
               </button>
               <input
                 ref={addMoreRef}

@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, imagePreviewUrl, uploadFile } from "@/lib/api";
+import { ApiError, imagePreviewUrl, uploadFile, uploadStatus } from "@/lib/api";
 import type { ProcessResult, UploadKind, UploadedFile } from "@/lib/api";
 
 type Props = {
@@ -109,6 +109,7 @@ export default function SingleFileTool({
 }: Props) {
   const [file, setFile] = useState<UploadedFile | null>(null);
   const [busy, setBusy] = useState(false);
+  const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   // The "before" image is the copy the browser already has. Reading it back
@@ -131,7 +132,7 @@ export default function SingleFileTool({
     setError(null);
     setBusy(true);
     try {
-      const uploaded = await uploadFile(selected[0], kind);
+      const uploaded = await uploadFile(selected[0], kind, setPercent);
       releaseInputUrl();
       if (kind === "image" || kind === "audio" || kind === "video") {
         const url =
@@ -202,7 +203,7 @@ export default function SingleFileTool({
         />
       ) : !file ? (
         <UploadZone
-          label={busy ? "Uploading…" : uploadLabel}
+          label={busy ? uploadStatus(percent) : uploadLabel}
           accept={accept}
           hint={uploadHint}
           disabled={busy}

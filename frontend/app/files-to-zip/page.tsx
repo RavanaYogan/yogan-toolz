@@ -35,7 +35,7 @@ function uniqueNames(files: File[]): string[] {
 
 export default function FilesToZipPage() {
   const [files, setFiles] = useState<File[]>([]);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(
+  const [progress, setProgress] = useState<{ done: number; total: number; percent: number } | null>(
     null,
   );
   const [zipping, setZipping] = useState(false);
@@ -45,10 +45,10 @@ export default function FilesToZipPage() {
 
   async function handleZip() {
     setError(null);
-    setProgress({ done: 0, total: files.length });
+    setProgress({ done: 0, total: files.length, percent: 0 });
     try {
-      const uploaded = await uploadMany(files, "any", (done) =>
-        setProgress({ done, total: files.length }),
+      const uploaded = await uploadMany(files, "any", (done, percent) =>
+        setProgress({ done, total: files.length, percent }),
       );
       const names = uniqueNames(files);
       setZipping(true);
@@ -164,7 +164,7 @@ export default function FilesToZipPage() {
             {zipping
               ? "Zipping…"
               : progress
-                ? `Uploading ${progress.done} / ${progress.total}…`
+                ? `Uploading ${progress.done} / ${progress.total} · ${progress.percent}%`
                 : "Create ZIP"}
           </button>
         </div>

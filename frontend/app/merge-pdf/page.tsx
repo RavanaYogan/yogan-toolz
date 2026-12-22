@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, mergePdf, uploadFile } from "@/lib/api";
+import { ApiError, mergePdf, uploadMany, uploadStatus } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
 
 const MIN_FILES = 2;
@@ -13,6 +13,7 @@ const MIN_FILES = 2;
 export default function MergePdfPage() {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [busy, setBusy] = useState(false);
+  const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const addMoreRef = useRef<HTMLInputElement>(null);
@@ -22,7 +23,7 @@ export default function MergePdfPage() {
     setError(null);
     setBusy(true);
     try {
-      const uploaded = await Promise.all(selected.map((file) => uploadFile(file)));
+      const uploaded = await uploadMany(selected, "pdf", (_, sent) => setPercent(sent));
       setFiles((current) => [...current, ...uploaded]);
     } catch (uploadError) {
       setError(
@@ -88,7 +89,7 @@ export default function MergePdfPage() {
         <CompletedState result={result} onReset={reset} />
       ) : files.length === 0 ? (
         <UploadZone
-          label={busy ? "Uploading…" : "Upload your documents"}
+          label={busy ? uploadStatus(percent) : "Upload your documents"}
           multiple
           disabled={busy}
           onFiles={handleFiles}

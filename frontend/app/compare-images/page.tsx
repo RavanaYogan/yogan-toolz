@@ -7,7 +7,7 @@ import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
 import { Field, SubmitButton, TextInput } from "@/components/ui";
-import { ApiError, IMAGE_ACCEPT, imagePreviewUrl, runTool, uploadFile } from "@/lib/api";
+import { ApiError, IMAGE_ACCEPT, imagePreviewUrl, runTool, uploadFile, uploadStatus } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
 
 type Picked = UploadedFile & { previewUrl: string };
@@ -19,19 +19,21 @@ function Slot({
   title,
   image,
   busy,
+  percent,
   onFile,
   onClear,
 }: {
   title: string;
   image: Picked | null;
   busy: boolean;
+  percent: number;
   onFile: (file: File) => void;
   onClear: () => void;
 }) {
   if (!image) {
     return (
       <UploadZone
-        label={busy ? "Uploading…" : title}
+        label={busy ? uploadStatus(percent) : title}
         accept={IMAGE_ACCEPT}
         disabled={busy}
         hint="JPG, PNG, WEBP, TIFF, BMP or HEIC"
@@ -73,6 +75,7 @@ export default function CompareImagesPage() {
   const [leftLabel, setLeftLabel] = useState("");
   const [rightLabel, setRightLabel] = useState("");
   const [busy, setBusy] = useState(false);
+  const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
 
@@ -80,7 +83,7 @@ export default function CompareImagesPage() {
     setError(null);
     setBusy(true);
     try {
-      const uploaded = await uploadFile(file, "image");
+      const uploaded = await uploadFile(file, "image", setPercent);
       setSide({ ...uploaded, previewUrl: await imagePreviewUrl(file, uploaded) });
     } catch (uploadError) {
       setError(
@@ -160,6 +163,7 @@ export default function CompareImagesPage() {
               title="Left image"
               image={left}
               busy={busy}
+              percent={percent}
               onFile={(file) => pick(file, setLeft)}
               onClear={() => clear(left, setLeft)}
             />
@@ -167,6 +171,7 @@ export default function CompareImagesPage() {
               title="Right image"
               image={right}
               busy={busy}
+              percent={percent}
               onFile={(file) => pick(file, setRight)}
               onClear={() => clear(right, setRight)}
             />

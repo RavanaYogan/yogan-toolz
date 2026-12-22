@@ -15,7 +15,7 @@ function archiveName(paths: string[]): string {
 }
 
 export default function FolderToZipPage() {
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(
+  const [progress, setProgress] = useState<{ done: number; total: number; percent: number } | null>(
     null,
   );
   const [zipping, setZipping] = useState(false);
@@ -29,10 +29,10 @@ export default function FolderToZipPage() {
       return;
     }
 
-    setProgress({ done: 0, total: files.length });
+    setProgress({ done: 0, total: files.length, percent: 0 });
     try {
-      const uploaded = await uploadMany(files, "any", (done) =>
-        setProgress({ done, total: files.length }),
+      const uploaded = await uploadMany(files, "any", (done, percent) =>
+        setProgress({ done, total: files.length, percent }),
       );
       setZipping(true);
       setResult(
@@ -62,7 +62,7 @@ export default function FolderToZipPage() {
   const label = zipping
     ? "Zipping…"
     : progress
-      ? `Uploading ${progress.done} / ${progress.total}…`
+      ? `Uploading ${progress.done} / ${progress.total} · ${progress.percent}%`
       : "Choose a folder";
 
   return (

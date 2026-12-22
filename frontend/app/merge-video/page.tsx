@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Film, Plus, X } from "lucide-react";
 import CompletedState from "@/components/CompletedState";
 import { formatSeconds } from "@/components/SingleFileTool";
 import ToolShell from "@/components/ToolShell";
-import { ApiError, VIDEO_ACCEPT, mergeVideos, uploadFile, videoFrames } from "@/lib/api";
+import { ApiError, VIDEO_ACCEPT, mergeVideos, uploadFile, uploadStatus, videoFrames } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
 
 const MIN_FILES = 2;
@@ -17,6 +17,7 @@ type Slot = {
   key: number;
   file: UploadedFile | null;
   uploading: boolean;
+  percent: number;
   /** A still from the clip, read by the server so every format gets one. */
   thumbnail: string | null;
 };
@@ -34,8 +35,8 @@ function clipSummary(file: UploadedFile): string {
 export default function MergeVideoPage() {
   const nextKey = useRef(2);
   const [slots, setSlots] = useState<Slot[]>([
-    { key: 0, file: null, uploading: false, thumbnail: null },
-    { key: 1, file: null, uploading: false, thumbnail: null },
+    { key: 0, file: null, uploading: false, percent: 0, thumbnail: null },
+    { key: 1, file: null, uploading: false, percent: 0, thumbnail: null },
   ]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +46,7 @@ export default function MergeVideoPage() {
   const pickingFor = useRef<number | null>(null);
 
   function emptySlot(): Slot {
-    return { key: nextKey.current++, file: null, uploading: false, thumbnail: null };
+    return { key: nextKey.current++, file: null, uploading: false, percent: 0, thumbnail: null };
   }
 
   function patchSlot(key: number, patch: Partial<Slot>) {
@@ -53,9 +54,9 @@ export default function MergeVideoPage() {
   }
 
   async function uploadInto(key: number, file: File) {
-    patchSlot(key, { uploading: true, file: null, thumbnail: null });
+    patchSlot(key, { uploading: true, percent: 0, file: null, thumbnail: null });
     try {
-      const uploaded = await uploadFile(file, "video");
+      const uploaded = await uploadFile(file, "video", (percent) => patchSlot(key, { percent }));
       patchSlot(key, { uploading: false, file: uploaded });
       const seconds = Number(uploaded.details?.duration_seconds ?? 0);
       const [still] = await videoFrames(uploaded.file_id, [Math.min(seconds / 2, 1)], 320).catch(
@@ -66,7 +67,9 @@ export default function MergeVideoPage() {
       patchSlot(key, { uploading: false });
       setError(
         uploadError instanceof ApiError
-          ? `${file.name}: ${uploadError.message}`
+          ? uploadError.message.startsWith(file.name)
+            ? uploadError.message
+            : `${file.name}: ${uploadError.message}`
           : "Upload failed. Please try again.",
       );
     }
@@ -150,8 +153,8 @@ export default function MergeVideoPage() {
   function reset() {
     nextKey.current = 2;
     setSlots([
-      { key: 0, file: null, uploading: false, thumbnail: null },
-      { key: 1, file: null, uploading: false, thumbnail: null },
+      { key: 0, file: null, uploading: false, percent: 0, thumbnail: null },
+      { key: 1, file: null, uploading: false, percent: 0, thumbnail: null },
     ]);
     setResult(null);
     setError(null);
@@ -254,7 +257,7 @@ export default function MergeVideoPage() {
                   ) : (
                     <span className="flex flex-col items-center gap-2 text-sm text-muted">
                       <Plus size={22} aria-hidden />
-                      {slot.uploading ? "Uploading…" : "Choose or drop a video"}
+                      {slot.uploading ? uploadStatus(slot.percent) : "Choose or drop a video"}
                     </span>
                   )}
                   {slot.uploading && (
@@ -270,7 +273,7 @@ export default function MergeVideoPage() {
                     </>
                   ) : (
                     <p className="text-xs text-faint">
-                      {slot.uploading ? "Checking the file…" : "Any format: MP4, MOV, MKV, AVI, WEBM, TS…"}
+                      {slot.uploading ? "Please wait" : "Any format: MP4, MOV, MKV, AVI, WEBM, TS…"}
                     </p>
                   )}
                 </div>

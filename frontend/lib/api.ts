@@ -1,3 +1,4 @@
+import { HOSTED, MAX_UPLOAD_MB } from "@/lib/site";
 import { getAccessToken, supabase } from "@/lib/supabase";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
@@ -54,14 +55,18 @@ export class ApiError extends Error {}
  *
  * The usual cause is simply that the API is not running, so say that.
  */
-async function apiFetch(url: string, init: RequestInit): Promise<Response> {
+async function apiFetch(
+  url: string,
+  init: RequestInit,
+  send: (url: string, init: RequestInit) => Promise<Response> = fetch,
+): Promise<Response> {
   const token = await getAccessToken();
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let response: Response;
   try {
-    response = await fetch(url, { ...init, headers });
+    response = await send(url, { ...init, headers });
   } catch {
     throw new ApiError(
       `Cannot reach the PDF service at ${API_BASE}. Start the backend, then try again.`,
@@ -98,17 +103,58 @@ async function readError(response: Response): Promise<string> {
   return "Something went wrong. Please try again.";
 }
 
+/** Rejects a file the server would refuse, before any of it is sent. */
+function checkSize(file: File, kind: UploadKind) {
+  // Self-hosted servers take "any" files at every size.
+  if (kind === "any" && !HOSTED) return;
+  const megabyte = 1024 * 1024;
+  if (file.size > MAX_UPLOAD_MB * megabyte) {
+    const size = (file.size / megabyte).toFixed(1);
+    throw new ApiError(`${file.name} is ${size} MB. The limit is ${MAX_UPLOAD_MB} MB per file.`);
+  }
+}
+
+/** A POST that reports how much of the body has been sent, which fetch cannot do. */
+function sendWithProgress(
+  url: string,
+  init: RequestInit,
+  onSent: (fraction: number) => void,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", url);
+    new Headers(init.headers).forEach((value, name) => request.setRequestHeader(name, value));
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onSent(event.loaded / event.total);
+    };
+    request.onload = () => resolve(new Response(request.responseText, { status: request.status }));
+    request.onerror = () => reject(new TypeError("Upload failed"));
+    request.send(init.body as FormData);
+  });
+}
+
+/** Button text while uploading: the percentage, then the server's check of the file. */
+export function uploadStatus(percent: number): string {
+  return percent < 100 ? `Uploading ${percent}%` : "Checking…";
+}
+
+/** `onProgress` gets the percentage sent, 0 to 100. */
 export async function uploadFile(
   file: File,
   kind: UploadKind = "pdf",
+  onProgress: (percent: number) => void = () => {},
 ): Promise<UploadedFile> {
+  checkSize(file, kind);
   const form = new FormData();
   form.append("file", file);
 
-  const response = await apiFetch(`${API_BASE}/api/v1/files/upload?kind=${kind}`, {
-    method: "POST",
-    body: form,
-  });
+  onProgress(0);
+  const response = await apiFetch(
+    `${API_BASE}/api/v1/files/upload?kind=${kind}`,
+    { method: "POST", body: form },
+    (url, init) =>
+      sendWithProgress(url, init, (fraction) => onProgress(Math.floor(fraction * 100))),
+  );
   if (!response.ok) throw new ApiError(await readError(response));
   return response.json();
 }
@@ -136,28 +182,40 @@ const UPLOAD_CONCURRENCY = 4;
 /**
  * Uploads many files a few at a time and returns them in input order.
  * Stops starting new uploads once one fails, and rethrows that failure.
+ * `onProgress` gets the files finished and the percentage of all bytes sent.
  */
 export async function uploadMany(
   files: File[],
   kind: UploadKind,
-  onProgress: (done: number) => void,
+  onProgress: (done: number, percent: number) => void,
 ): Promise<UploadedFile[]> {
+  files.forEach((file) => checkSize(file, kind));
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  const sentBytes: number[] = new Array(files.length).fill(0);
   const uploaded: UploadedFile[] = new Array(files.length);
   let next = 0;
   let done = 0;
   let failed = false;
 
+  function report() {
+    const sent = sentBytes.reduce((sum, bytes) => sum + bytes, 0);
+    onProgress(done, totalBytes ? Math.floor((sent / totalBytes) * 100) : 100);
+  }
+
   async function worker() {
     while (!failed && next < files.length) {
       const index = next++;
       try {
-        uploaded[index] = await uploadFile(files[index], kind);
+        uploaded[index] = await uploadFile(files[index], kind, (percent) => {
+          sentBytes[index] = (files[index].size * percent) / 100;
+          report();
+        });
       } catch (uploadError) {
         failed = true;
         throw uploadError;
       }
       done += 1;
-      onProgress(done);
+      report();
     }
   }
 

@@ -6,7 +6,7 @@ import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
 import { Field, RadioRow } from "@/components/ui";
-import { ApiError, runTool, uploadFile } from "@/lib/api";
+import { ApiError, runTool, uploadMany, uploadStatus } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/tiff,image/bmp,image/heic,image/heif,.heic,.heif";
@@ -23,6 +23,7 @@ export default function JpgToPdfPage() {
   const [orientation, setOrientation] = useState<Orientation>("auto");
   const [margin, setMargin] = useState<Margin>("none");
   const [busy, setBusy] = useState(false);
+  const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const addRef = useRef<HTMLInputElement>(null);
@@ -32,13 +33,12 @@ export default function JpgToPdfPage() {
     setError(null);
     setBusy(true);
     try {
-      const uploaded = await Promise.all(
-        selected.map(async (file) => ({
-          ...(await uploadFile(file, "image")),
-          previewUrl: URL.createObjectURL(file),
-        })),
-      );
-      setImages((current) => [...current, ...uploaded]);
+      const uploaded = await uploadMany(selected, "image", (_, sent) => setPercent(sent));
+      const added = uploaded.map((image, index) => ({
+        ...image,
+        previewUrl: URL.createObjectURL(selected[index]),
+      }));
+      setImages((current) => [...current, ...added]);
     } catch (uploadError) {
       setError(
         uploadError instanceof ApiError
@@ -109,7 +109,7 @@ export default function JpgToPdfPage() {
         <CompletedState result={result} onReset={reset} />
       ) : images.length === 0 ? (
         <UploadZone
-          label={busy ? "Uploading…" : "Upload your images"}
+          label={busy ? uploadStatus(percent) : "Upload your images"}
           accept={ACCEPT}
           multiple
           disabled={busy}

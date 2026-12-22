@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, runTool, uploadFile } from "@/lib/api";
+import { ApiError, runTool, uploadFile, uploadStatus } from "@/lib/api";
 import type { ProcessResult, UploadedFile } from "@/lib/api";
 import { renderThumbnails } from "@/lib/thumbnails";
 import type { Thumbnail } from "@/lib/thumbnails";
@@ -24,8 +24,9 @@ export default function OrganizePdfPage() {
     setError(null);
     setBusy(true);
     try {
-      setStatus("Uploading…");
-      const uploaded = await uploadFile(chosen);
+      const uploaded = await uploadFile(chosen, "pdf", (percent) =>
+        setStatus(uploadStatus(percent)),
+      );
       setStatus("Rendering pages…");
       const thumbs = await renderThumbnails(chosen, (done, total) =>
         setStatus(`Rendering page ${done} of ${total}…`),
