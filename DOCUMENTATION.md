@@ -129,6 +129,7 @@ Declared in [frontend/package.json](frontend/package.json), pinned by
 | `tailwindcss` + `@tailwindcss/postcss` | 4 | the styling engine behind the glass design system |
 | `lucide-react` | 1.24 | every tool and UI icon |
 | `pdfjs-dist` | 6.1 | client-side PDF page thumbnails for the page-picker tools |
+| `mediabunny` | 1.66 | trims video in the browser through WebCodecs. MPL-2.0, used unmodified |
 | `typescript`, `eslint`, `eslint-config-next`, `@types/*` | — | dev only |
 
 ### 2.6 Tooling
@@ -445,7 +446,7 @@ resize or upscale before it is built.
 | Tool | Endpoint | Verified behaviour |
 |---|---|---|
 | Video to GIF | `POST /tools/video-to-gif` | 4s 640x360 clip to a 320x180 boomerang GIF, 47 frames, 420 KB. Two-pass palette |
-| Trim video | `POST /tools/trim-video` | 3s clip trimmed to start 0.5s, length 1.0s gives 1.0s |
+| Trim video | in the browser where it can, else `POST /tools/trim-video` | 3s clip trimmed to start 0.5s, length 1.0s gives 1.0s |
 | Compress video | `POST /tools/compress-video` | 640x480 at CRF 32 goes 131 KB to 88 KB |
 | Convert video | `POST /tools/convert-video` | MP4 to WEBM re-encodes to VP9 + Opus and plays |
 | Extract audio | `POST /tools/extract-audio` | tone track to playable MP3; a track-less video is rejected *before* encoding |
@@ -725,6 +726,7 @@ structurally rather than by convention. The render prop receives:
 | [lib/tools.ts](frontend/lib/tools.ts) | the registry described above |
 | [lib/thumbnails.ts](frontend/lib/thumbnails.ts) | renders PDF page thumbnails with pdf.js **in the browser** — the file is already there, so previewing needs no upload round-trip. 180px wide, with a progress callback |
 | [lib/useUpload.ts](frontend/lib/useUpload.ts) | one page's upload: progress, cancel and retry. `UploadStatus` draws it; `UploadZone` takes it as `upload` |
+| [lib/localTrim.ts](frontend/lib/localTrim.ts) | opens and trims a video **in the browser**. Returns null for what it cannot handle (AVI, HDR, no H.264 encoder, sound it can neither copy nor encode as AAC), and Trim video then uploads the file and uses the API |
 | [lib/credentials.ts](frontend/lib/credentials.ts) | session-only password memory in a module-level variable. Deliberately **not** `localStorage` or `sessionStorage`, both of which write to disk and would leave a PDF password in the browser profile next to the files it opens. It dies on reload, tab close and "Forget" — that is the point, not a limitation |
 
 ### 7.6 Preview versus download
