@@ -703,7 +703,7 @@ Each has its own glass tint, ink and glow, so a card is identifiable by hue befo
 | `SingleFileTool` | 213 | the workhorse. Upload -> validate -> render controls -> run -> completed state. Most tool pages are a thin call to it |
 | `ToolShell` | 44 | page frame: back link, tool icon in its category hue, title, description |
 | `UploadZone` | 112 | drag-and-drop plus file picker, with the accept list and hint text |
-| `CompletedState` | 173 | download button, inline preview for image/GIF results, the `details` table, Process another |
+| `CompletedState` | 172 | download button (`DownloadButton`), inline preview for image/GIF results, the `details` table, Process another |
 | `ToolGrid` | 194 | the hub grids, grouped by category, with tinted tiles |
 | `Header` / `HubHeader` | 182 / 66 | global nav and per-hub heading |
 | `ImageCropper` | 285 | the drag-a-region picker used by Crop image and Remove watermark |
@@ -729,6 +729,7 @@ structurally rather than by convention. The render prop receives:
 | Module | Purpose |
 |---|---|
 | [lib/api.ts](frontend/lib/api.ts) | typed client: `uploadFile`, `runTool`, `mergePdf`, `mergeVideos`, `socialVideoInfo`, `socialVideoDownload`, `downloadUrl`, `previewUrl`, and an `ApiError` that surfaces the server's `detail` |
+| [lib/fastDownload.ts](frontend/lib/fastDownload.ts) | fetches a result in up to 64 pieces over 12 connections, because the hosted API's tunnel slows each connection and not the total. Off unless `NEXT_PUBLIC_DOWNLOAD_BASES` is set; `DownloadButton` falls back to the normal link when it fails |
 | [lib/tools.ts](frontend/lib/tools.ts) | the registry described above |
 | [lib/thumbnails.ts](frontend/lib/thumbnails.ts) | renders PDF page thumbnails with pdf.js **in the browser** — the file is already there, so previewing needs no upload round-trip. 180px wide, with a progress callback |
 | [lib/useUpload.ts](frontend/lib/useUpload.ts) | one page's upload: progress, cancel and retry. `UploadStatus` draws it; `UploadZone` takes it as `upload` |

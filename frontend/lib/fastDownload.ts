@@ -1,0 +1,145 @@
+/**
+ * Extra addresses of the API, for downloads in pieces. The tunnel in front of the
+ * API slows each connection, not the total, and browsers open six per address.
+ * They must speak HTTP/1.1: over HTTP/2 all pieces would share one connection.
+ */
+const BASES = (process.env.NEXT_PUBLIC_DOWNLOAD_BASES ?? "")
+  .split(",")
+  .map((base) => base.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+const CONNECTIONS_PER_BASE = 6;
+const MIN_PIECE_BYTES = 64 * 1024;
+/** Bigger files get bigger pieces instead of more, since the server logs every request. */
+const MAX_PIECES = 64;
+const ATTEMPTS = 4;
+/** A connection that delivers nothing for this long is given up. */
+const STALL_MS = 20_000;
+
+export const canDownloadInPieces = BASES.length > 0;
+
+/** Reads up to `limit` bytes of a response, reporting each arrival. */
+async function readBytes(
+  response: Response,
+  limit: number,
+  onBytes: (count: number) => void,
+  stillAlive: () => void,
+): Promise<Blob> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("No body");
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let received = 0;
+  while (received < limit) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    stillAlive();
+    const part = value.subarray(0, limit - received);
+    parts.push(part);
+    received += part.byteLength;
+    onBytes(part.byteLength);
+  }
+  if (received < limit) throw new Error("The connection closed early");
+  await reader.cancel();
+  return new Blob(parts);
+}
+
+/**
+ * Downloads an API file over many connections at once. `url` is its normal address.
+ * Rejects when that does not work, and the caller then falls back to `url`.
+ */
+export async function downloadInPieces(
+  url: string,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const { pathname, search } = new URL(url);
+  const addresses = BASES.map((base) => `${base}${pathname}${search}`);
+  const failure = new AbortController();
+  let total = 0;
+  let type = "";
+  let received = 0;
+
+  /** One request, given up when it stalls. `receive` gets the response and a sign-of-life callback. */
+  async function request<Result>(
+    address: string,
+    headers: HeadersInit,
+    receive: (response: Response, stillAlive: () => void) => Promise<Result>,
+  ): Promise<Result> {
+    const stalled = new AbortController();
+    let timer = setTimeout(() => stalled.abort(), STALL_MS);
+    const stillAlive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stalled.abort(), STALL_MS);
+    };
+    try {
+      const response = await fetch(address, {
+        headers,
+        // Chrome's cache lets only one request at a time through for the same address.
+        cache: "no-store",
+        signal: AbortSignal.any([signal, failure.signal, stalled.signal]),
+      });
+      return await receive(response, stillAlive);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Tries again on a new connection, each time at the next address. */
+  async function retrying<Result>(first: number, attempt: (address: string) => Promise<Result>): Promise<Result> {
+    for (let tried = 1; ; tried++) {
+      try {
+        return await attempt(addresses[(first + tried - 1) % addresses.length]);
+      } catch (error) {
+        if (signal.aborted || failure.signal.aborted || tried >= ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  async function piece(address: string, from: number, length: number): Promise<Blob> {
+    let counted = 0;
+    const count = (bytes: number) => {
+      counted += bytes;
+      received += bytes;
+      onProgress(Math.min(Math.floor((received / total) * 100), 99));
+    };
+    try {
+      const headers = { Range: `bytes=${from}-${from + length - 1}` };
+      return await request(address, headers, (response, stillAlive) => {
+        if (response.status !== 206) throw new Error(`Status ${response.status}`);
+        return readBytes(response, length, count, stillAlive);
+      });
+    } catch (error) {
+      received -= counted;
+      throw error;
+    }
+  }
+
+  // A plain request, because the size in a partial response is hidden from other sites' pages.
+  total = await retrying(0, (address) =>
+    request(address, {}, async (response) => {
+      const length = Number(response.headers.get("Content-Length"));
+      type = response.headers.get("Content-Type") ?? "";
+      await response.body?.cancel();
+      if (!response.ok || !length) throw new Error("The size is unknown");
+      return length;
+    }),
+  );
+
+  const size = Math.max(MIN_PIECE_BYTES, Math.ceil(total / MAX_PIECES));
+  const pieces: Blob[] = new Array(Math.ceil(total / size));
+  let next = 0;
+  async function work() {
+    while (next < pieces.length) {
+      const index = next++;
+      const from = index * size;
+      pieces[index] = await retrying(index, (address) => piece(address, from, Math.min(size, total - from)));
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: BASES.length * CONNECTIONS_PER_BASE }, work));
+  } catch (error) {
+    failure.abort();
+    throw error;
+  }
+  return new Blob(pieces, { type });
+}
