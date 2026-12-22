@@ -226,7 +226,7 @@ export function SubmitButton({
           className="spin-slow h-4 w-4 rounded-full border-2 border-white/35 border-t-white"
         />
       )}
-      {busy ? "Working…" : label}
+      {busy ? "Processing…" : label}
     </button>
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 
 import { formatSeconds } from "@/components/SingleFileTool";
+import UploadStatus from "@/components/UploadStatus";
 import UploadZone from "@/components/UploadZone";
-import { ApiError, uploadMany } from "@/lib/api";
 import type { UploadKind, UploadedFile } from "@/lib/api";
+import { useUpload } from "@/lib/useUpload";
 
 function describe(file: UploadedFile): string {
   const seconds = Number(file.details?.duration_seconds ?? 0);
@@ -45,25 +46,16 @@ export default function UploadSlot({
   onChange: (files: UploadedFile[]) => void;
   onError: (message: string | null) => void;
 }) {
-  const [uploading, setUploading] = useState(false);
+  const upload = useUpload({
+    kind,
+    onDone: (uploaded) => onChange(multiple ? [...files, ...uploaded] : uploaded),
+    onError,
+  });
   const addMoreRef = useRef<HTMLInputElement>(null);
 
-  async function handleFiles(selected: File[]) {
-    if (selected.length === 0) return;
-    onError(null);
-    setUploading(true);
-    try {
-      const room = max ? Math.max(max - files.length, 0) : selected.length;
-      const picked = multiple ? selected.slice(0, room) : selected.slice(0, 1);
-      const uploaded = await uploadMany(picked, kind, () => {});
-      onChange(multiple ? [...files, ...uploaded] : uploaded);
-    } catch (uploadError) {
-      onError(
-        uploadError instanceof ApiError ? uploadError.message : "Upload failed. Please try again.",
-      );
-    } finally {
-      setUploading(false);
-    }
+  function handleFiles(selected: File[]) {
+    const room = max ? Math.max(max - files.length, 0) : selected.length;
+    upload.start(selected.slice(0, multiple ? room : 1));
   }
 
   function move(from: number, to: number) {
@@ -79,11 +71,11 @@ export default function UploadSlot({
       <h2 className="mb-2.5 text-sm font-medium">{title}</h2>
       {files.length === 0 ? (
         <UploadZone
-          label={uploading ? "Uploading…" : label}
+          label={label}
           accept={accept}
           hint={hint}
           multiple={multiple}
-          disabled={uploading}
+          upload={upload}
           onFiles={handleFiles}
         />
       ) : (
@@ -133,12 +125,13 @@ export default function UploadSlot({
             <>
               <button
                 type="button"
-                disabled={uploading}
+                disabled={upload.progress !== null}
                 onClick={() => addMoreRef.current?.click()}
                 className="mt-3 text-sm text-accent transition-opacity hover:opacity-75 disabled:opacity-40"
               >
-                {uploading ? "Uploading…" : "+ Add more"}
+                + Add more
               </button>
+              <UploadStatus upload={upload} />
               <input
                 ref={addMoreRef}
                 type="file"
