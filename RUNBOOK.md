@@ -76,7 +76,7 @@ Frontend (`frontend/package.json`, pinned by `frontend/package-lock.json`):
 | `tailwindcss`, `@tailwindcss/postcss` | styling engine behind the glass design system |
 | `lucide-react` | tool and UI icons |
 | `pdfjs-dist` | client-side page thumbnails for the page-picker tools |
-| `mediabunny` | trims video in the browser |
+| `mediabunny` | trims video, and compresses large ones, in the browser |
 | `typescript`, `eslint`, `eslint-config-next`, `@types/*` | dev only |
 
 ## 2. First-time setup
