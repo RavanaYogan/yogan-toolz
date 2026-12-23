@@ -26,7 +26,9 @@ def _format_bytes(count: int) -> str:
 class SocialVideoDownloadProcessor(PDFProcessor):
     name = "social_video_download"
 
-    def _run(self, output_path: Path, *, platform: str, url: str) -> Outcome:
+    def _run(
+        self, output_path: Path, *, platform: str, url: str, quality: str = "original"
+    ) -> Outcome:
         source = social_video_service.PLATFORMS[platform]
         if output_path.suffix == ".jpg":
             # A Pinterest photo pin: the original image, not a video.
@@ -42,7 +44,9 @@ class SocialVideoDownloadProcessor(PDFProcessor):
 
         # yt-dlp names the file itself, so it downloads beside the reserved
         # output and is moved onto it once there is something to move.
-        produced = social_video_service.download(source, url, output_path.parent)
+        produced = social_video_service.download(
+            source, url, output_path.parent, fast=quality == "fast"
+        )
         if produced != output_path:
             shutil.move(str(produced), str(output_path))
 

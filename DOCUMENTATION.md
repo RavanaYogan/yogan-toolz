@@ -500,9 +500,14 @@ path. So:
 - **One extractor only.** yt-dlp runs with `allowed_extractors` set to
   `pinterest` or `instagram`, so a redirect or odd page can never fall through
   to the generic extractor and fetch an arbitrary address.
-- **No quality ladder.** Both platforms serve a few renditions of one upload;
-  the download takes the best video plus audio, muxes to MP4, then re-opens the
-  file and deletes it if it has no picture stream.
+- **No re-encoding.** Both platforms serve a few renditions of one upload; the
+  download takes the best video plus audio, muxes to MP4, then re-opens the file
+  and deletes it if it has no picture stream. Instagram Reels has a second
+  choice, `quality: "fast"`, the page's default: the rendition nearest
+  `FAST_VIDEO_KBPS`, about 2.5 MB per 10 seconds.
+- **One lookup per post.** Details read for the preview are kept in memory for
+  `METADATA_KEPT_SECONDS` and reused by the download, which saves seconds and
+  gives Instagram fewer reasons to block the address.
 - **No login, no cookies.** Only public posts work. Instagram often answers
   anonymous requests with a login wall after a few downloads from one address;
   the error says so.
@@ -524,7 +529,8 @@ slide comes back as `.mp4` or `.jpg`; several come back as a ZIP in slide order.
 Instagram Stories are not supported: they always need a logged-in session, and
 YOGAN-Toolz reads no cookies.
 
-The preview thumbnail is fetched **server-side** and inlined as a data URI, so
+The preview thumbnail is fetched **server-side**, scaled down to 480 pixels and
+inlined as a data URI, so
 the browser never contacts the platform's image hosts itself, keeping the
 network calls somewhere they are logged.
 
@@ -533,6 +539,7 @@ network calls somewhere they are logged.
 | `MAX_DOWNLOAD_BYTES` | 8 GB |
 | `NETWORK_TIMEOUT_SECONDS` | 30, per socket. No cap on total elapsed time |
 | `MAX_THUMBNAIL_BYTES` | 4 MB |
+| `METADATA_KEPT_SECONDS` | 300, for at most 50 posts |
 
 **Legal position, stated plainly:** redistributing someone else's work
 infringes copyright, so save your own content or content you have permission to
@@ -615,7 +622,7 @@ POST /tools/folder-to-zip      {entries: [{file_id, path}], output_filename?}
 POST /tools/pinterest-info     {url} -> {title, uploader, duration, thumbnail, height, kind, width}
 POST /tools/pinterest-download {url}  video pin: .mp4, photo pin: .jpg
 POST /tools/instagram-reels-info     {url} -> {title, uploader, duration, thumbnail, height}
-POST /tools/instagram-reels-download {url}
+POST /tools/instagram-reels-download {url, quality?}   original (default) or fast
 POST /tools/instagram-post-info      {url} -> {title, uploader, thumbnail, items[{kind, width, height}]}
 POST /tools/instagram-post-download  {url}  one slide: .mp4 or .jpg, several: .zip
 ```
@@ -761,7 +768,7 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_social_video.py` | 70 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels |
+| `test_social_video.py` | 85 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups |
 | `test_image_processors.py` | 46 | the ten image processors |
 | `test_media_processors.py` | 45 | the ten video processors |
 | `test_image_api.py` | 31 | image endpoints |

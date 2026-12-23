@@ -37,7 +37,7 @@ export default function DownloadButton({ result }: { result: ProcessResult }) {
       running.current = controller;
       setPercent(0);
       try {
-        const file = await downloadInPieces(url, setPercent, controller.signal);
+        const file = await downloadInPieces(url, result.size_bytes, setPercent, controller.signal);
         savedUrl.current = URL.createObjectURL(file);
       } catch {
         if (!controller.signal.aborted) save(url);
