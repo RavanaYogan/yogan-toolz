@@ -8,8 +8,9 @@ import type { Provider } from "@supabase/supabase-js";
 
 import AuthCard, { AUTH_INPUT_CLASS } from "@/components/AuthCard";
 import { useAuth } from "@/lib/auth";
+import { safeNextPath } from "@/lib/safeNextPath";
 import { CONTACT_EMAIL, HOSTED, INVITE_ONLY } from "@/lib/site";
-import { safeNextPath, supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 
 type Mode = "signin" | "signup" | "forgot";
 

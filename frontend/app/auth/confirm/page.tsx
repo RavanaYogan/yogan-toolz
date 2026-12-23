@@ -6,7 +6,8 @@ import { Suspense, useEffect, useState } from "react";
 import type { EmailOtpType } from "@supabase/supabase-js";
 
 import AuthCard from "@/components/AuthCard";
-import { safeNextPath, supabase } from "@/lib/supabase";
+import { safeNextPath } from "@/lib/safeNextPath";
+import { supabase } from "@/lib/supabase";
 
 /** Where each emailed link lands once verified: invites and resets pick a password. */
 const DESTINATIONS: Partial<Record<string, string>> = {

@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, BadgeCheck, Cpu, Gift, ShieldCheck, Zap } fro
 import { DOMAIN_ICONS } from "@/components/HubHeader";
 import Wordmark from "@/components/Wordmark";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
-import { HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
+import { HOSTED, INVITE_ONLY, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
 import { DOMAIN_META, LIVE_DOMAINS, TOOLS, toolsInDomain } from "@/lib/tools";
 import type { Domain } from "@/lib/tools";
 import type { Tool } from "@/lib/tools";
@@ -20,8 +20,15 @@ const POPULAR_SLUGS = [
   "compress-image",
 ];
 
+/** What it takes to use a tool here. A self-hosted copy has no accounts. */
+const ACCOUNT_NOTE = !HOSTED
+  ? "No account needed."
+  : INVITE_ONLY
+    ? "You need a free account to use the tools, and accounts are by invite for now."
+    : "You need a free account to use the tools.";
+
 const PROMISES = [
-  { icon: Gift, label: "100% free, no watermark" },
+  { icon: Gift, label: HOSTED ? "Free account, no watermark" : "100% free, no watermark" },
   { icon: ShieldCheck, label: HOSTED ? "Private to your account" : "Your files never leave" },
   { icon: Cpu, label: "Real libraries, not a wrapper" },
   { icon: Zap, label: "Output checked before you get it" },
@@ -31,7 +38,7 @@ const FAQ = [
   {
     question: `Is ${SITE_NAME} really free?`,
     answer:
-      "Yes. Every tool is free, with no watermark, no ads, no trial and no paid plan. The project is open source under the MIT License.",
+      `Yes. Every tool is free, with no watermark, no ads, no trial and no paid plan. ${ACCOUNT_NOTE} The project is open source under the MIT License.`,
   },
   {
     question: "How do I compress a PDF?",
@@ -267,7 +274,7 @@ export default function Home() {
           {
             icon: Gift,
             title: "Free, for real",
-            text: "No trial, no paid tier, no watermark. Open source under the MIT License.",
+            text: `No trial, no paid tier, no watermark. ${ACCOUNT_NOTE} Open source under the MIT License.`,
           },
           {
             icon: ShieldCheck,
