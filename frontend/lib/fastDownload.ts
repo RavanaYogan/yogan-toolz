@@ -15,6 +15,11 @@ const MAX_PIECES = 64;
 const ATTEMPTS = 4;
 /** A connection that delivers nothing for this long is given up. */
 const STALL_MS = 20_000;
+/**
+ * Serves every Instagram file. The nearby servers that Instagram's links name redirect
+ * a phone's video request to an address that browsers then block.
+ */
+const INSTAGRAM_HOST = "scontent.cdninstagram.com";
 
 export const canDownloadInPieces = BASES.length > 0;
 
@@ -77,7 +82,7 @@ export function saveFile(url: string, filename?: string) {
   link.click();
 }
 
-/** Downloads files from another site's servers, which must allow it. Rejects when one does not work. */
+/** Downloads files from Instagram's servers. Rejects when one does not work. */
 export async function downloadDirect(
   urls: string[],
   onProgress: (percent: number) => void,
@@ -87,22 +92,36 @@ export async function downloadDirect(
   const init: RequestInit = { referrerPolicy: "no-referrer" };
   const done = urls.map(() => 0);
   const failure = new AbortController();
+  const signals = [signal, failure.signal];
+
+  function fetchFile(address: string, index: number): Promise<Blob> {
+    done[index] = 0;
+    return request(address, init, signals, async (response, stillAlive) => {
+      const total = Number(response.headers.get("Content-Length"));
+      if (!response.ok || !total) throw new Error(`Status ${response.status}`);
+      const count = (bytes: number) => {
+        done[index] += bytes / total;
+        const share = done.reduce((sum, part) => sum + part, 0) / urls.length;
+        onProgress(Math.min(Math.floor(share * 100), 99));
+      };
+      const file = await readBytes(response, total, count, stillAlive);
+      return file.slice(0, file.size, response.headers.get("Content-Type") ?? "");
+    });
+  }
+
+  async function fetchFromEither(url: string, index: number): Promise<Blob> {
+    const address = new URL(url);
+    address.hostname = INSTAGRAM_HOST;
+    try {
+      return await fetchFile(address.href, index);
+    } catch (error) {
+      if (signals.some((stop) => stop.aborted)) throw error;
+      return fetchFile(url, index);
+    }
+  }
+
   try {
-    return await Promise.all(
-      urls.map((url, index) =>
-        request(url, init, [signal, failure.signal], async (response, stillAlive) => {
-          const total = Number(response.headers.get("Content-Length"));
-          if (!response.ok || !total) throw new Error(`Status ${response.status}`);
-          const count = (bytes: number) => {
-            done[index] += bytes / total;
-            const share = done.reduce((sum, part) => sum + part, 0) / urls.length;
-            onProgress(Math.min(Math.floor(share * 100), 99));
-          };
-          const file = await readBytes(response, total, count, stillAlive);
-          return file.slice(0, file.size, response.headers.get("Content-Type") ?? "");
-        }),
-      ),
-    );
+    return await Promise.all(urls.map(fetchFromEither));
   } catch (error) {
     // The caller now fetches the whole post another way, so the other files must stop.
     failure.abort();
