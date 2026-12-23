@@ -27,7 +27,6 @@ from app.schemas.media import (
     ExtractAudioRequest,
     InstagramPostInfoResponse,
     InstagramPostItem,
-    InstagramReelDownloadRequest,
     MergeVideoRequest,
     ReverseVideoRequest,
     RotateVideoRequest,
@@ -214,9 +213,15 @@ def speed_video(request: SpeedVideoRequest) -> ProcessResponse:
     )
 
 
+def _social_filename(platform: social_video_service.Platform, info: social_video_service.MediaInfo) -> str:
+    suffix = ".jpg" if info.kind == "image" else ".mp4"
+    return f"{social_video_service.safe_title(platform, info.title)}{suffix}"
+
+
 def _social_info(platform_key: str, url: str) -> SocialVideoInfoResponse:
     _require_downloads()
-    info = social_video_service.probe(social_video_service.PLATFORMS[platform_key], url)
+    platform = social_video_service.PLATFORMS[platform_key]
+    info = social_video_service.probe(platform, url)
     return SocialVideoInfoResponse(
         title=info.title,
         uploader=info.uploader,
@@ -225,21 +230,21 @@ def _social_info(platform_key: str, url: str) -> SocialVideoInfoResponse:
         height=info.height,
         kind=info.kind,
         width=info.width,
+        direct_urls=info.direct_urls,
+        filename=_social_filename(platform, info),
+        size_bytes=info.size_bytes,
     )
 
 
-def _social_download(platform_key: str, url: str, quality: str = "original") -> ProcessResponse:
+def _social_download(platform_key: str, url: str) -> ProcessResponse:
     _require_downloads()
     platform = social_video_service.PLATFORMS[platform_key]
-    info = social_video_service.probe(platform, url)
-    suffix = ".jpg" if info.kind == "image" else ".mp4"
-    filename = f"{social_video_service.safe_title(platform, info.title)}{suffix}"
+    info = social_video_service.probe(platform, url, for_preview=False)
     return run_tool(
         social_video_download_processor,
-        filename,
+        _social_filename(platform, info),
         platform=platform_key,
         url=url,
-        quality=quality,
     )
 
 
@@ -259,8 +264,15 @@ def instagram_reels_info(request: SocialVideoInfoRequest) -> SocialVideoInfoResp
 
 
 @router.post("/instagram-reels-download", response_model=ProcessResponse)
-def instagram_reels_download(request: InstagramReelDownloadRequest) -> ProcessResponse:
-    return _social_download("instagram", request.url, request.quality)
+def instagram_reels_download(request: SocialVideoDownloadRequest) -> ProcessResponse:
+    return _social_download("instagram", request.url)
+
+
+def _post_filename(info: social_video_service.PostInfo) -> str:
+    stem = social_video_service.safe_title(social_video_service.INSTAGRAM, info.title)
+    if len(info.items) > 1:
+        return f"{stem}.zip"
+    return f"{stem}.mp4" if info.items[0].kind == "video" else f"{stem}.jpg"
 
 
 @router.post("/instagram-post-info", response_model=InstagramPostInfoResponse)
@@ -276,16 +288,15 @@ def instagram_post_info(request: SocialVideoInfoRequest) -> InstagramPostInfoRes
             InstagramPostItem(kind=item.kind, width=item.width, height=item.height)
             for item in info.items
         ],
+        direct_urls=info.direct_urls,
+        filename=_post_filename(info),
+        size_bytes=info.size_bytes,
+        duration=info.duration,
     )
 
 
 @router.post("/instagram-post-download", response_model=ProcessResponse)
 def instagram_post_download(request: SocialVideoDownloadRequest) -> ProcessResponse:
     _require_downloads()
-    info = social_video_service.probe_post(request.url)
-    stem = social_video_service.safe_title(social_video_service.INSTAGRAM, info.title)
-    if len(info.items) > 1:
-        suffix = ".zip"
-    else:
-        suffix = ".mp4" if info.items[0].kind == "video" else ".jpg"
-    return run_tool(instagram_post_download_processor, f"{stem}{suffix}", url=request.url)
+    info = social_video_service.probe_post(request.url, for_preview=False)
+    return run_tool(instagram_post_download_processor, _post_filename(info), url=request.url)

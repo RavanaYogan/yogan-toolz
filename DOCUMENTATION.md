@@ -502,9 +502,17 @@ path. So:
   to the generic extractor and fetch an arbitrary address.
 - **No re-encoding.** Both platforms serve a few renditions of one upload; the
   download takes the best video plus audio, muxes to MP4, then re-opens the file
-  and deletes it if it has no picture stream. Instagram Reels has a second
-  choice, `quality: "fast"`, the page's default: the rendition nearest
-  `FAST_VIDEO_KBPS`, about 2.5 MB per 10 seconds.
+  and deletes it if it has no picture stream. A reel takes the rendition nearest
+  `REEL_KBPS` instead, about 2.5 MB per 10 seconds.
+- **Straight from Instagram.** Instagram's servers let any site fetch their
+  finished files, as long as the request does not name the page it came from. So
+  the lookup returns `direct_urls`, checked against `IMAGE_CDN_SUFFIXES`, and the
+  browser saves the post itself, zipping a carousel on the device. That avoids
+  the hosted API's slow tunnel, and Instagram sees the visitor's IP address. When
+  it does not work, for example behind a privacy blocker, the page asks the
+  download endpoint as before. Pinterest's servers do not allow it, so pins always
+  go through the API. A finished video can have fewer pixels than the largest
+  rendition the API would pick for a post, which is the price of the speed.
 - **One lookup per post.** Details read for the preview are kept in memory for
   `METADATA_KEPT_SECONDS` and reused by the download, which saves seconds and
   gives Instagram fewer reasons to block the address.
@@ -529,10 +537,10 @@ slide comes back as `.mp4` or `.jpg`; several come back as a ZIP in slide order.
 Instagram Stories are not supported: they always need a logged-in session, and
 YOGAN-Toolz reads no cookies.
 
-The preview thumbnail is fetched **server-side**, scaled down to 480 pixels and
-inlined as a data URI, so
-the browser never contacts the platform's image hosts itself, keeping the
-network calls somewhere they are logged.
+The preview thumbnail comes from Instagram's servers too when there are
+`direct_urls`. Otherwise it is fetched **server-side**, scaled down to 480 pixels
+and inlined as a data URI. The lookup also reads the first `PEEK_BYTES` of the
+file, for the size and length shown on the page.
 
 | Guard | Value |
 |---|---|
@@ -550,7 +558,8 @@ keep. Off on hosted deployments with `YOGAN_ENABLE_DOWNLOADS=false`.
 ## 6. API reference
 
 Base: `http://localhost:8000/api/v1`. Interactive docs at
-`http://localhost:8000/docs`.
+`http://localhost:8000/docs`. Hosted deployments
+(`YOGAN_AUTH_REQUIRED=true`) switch `/docs`, `/redoc` and `/openapi.json` off.
 
 ### Upload
 
@@ -619,11 +628,11 @@ POST /tools/crop-video         {file_id, x, y, width, height}
 POST /tools/reverse-video      {file_id}
 POST /tools/speed-video        {file_id, factor}       0.25-4.0
 POST /tools/folder-to-zip      {entries: [{file_id, path}], output_filename?}
-POST /tools/pinterest-info     {url} -> {title, uploader, duration, thumbnail, height, kind, width}
+POST /tools/pinterest-info     {url} -> {title, uploader, duration, thumbnail, height, kind, width, direct_urls, filename, size_bytes}
 POST /tools/pinterest-download {url}  video pin: .mp4, photo pin: .jpg
-POST /tools/instagram-reels-info     {url} -> {title, uploader, duration, thumbnail, height}
-POST /tools/instagram-reels-download {url, quality?}   original (default) or fast
-POST /tools/instagram-post-info      {url} -> {title, uploader, thumbnail, items[{kind, width, height}]}
+POST /tools/instagram-reels-info     {url} -> the same fields
+POST /tools/instagram-reels-download {url}
+POST /tools/instagram-post-info      {url} -> {title, uploader, duration, thumbnail, items[{kind, width, height}], direct_urls, filename, size_bytes}
 POST /tools/instagram-post-download  {url}  one slide: .mp4 or .jpg, several: .zip
 ```
 
@@ -736,7 +745,8 @@ structurally rather than by convention. The render prop receives:
 | Module | Purpose |
 |---|---|
 | [lib/api.ts](frontend/lib/api.ts) | typed client: `uploadFile`, `runTool`, `mergePdf`, `mergeVideos`, `socialVideoInfo`, `socialVideoDownload`, `downloadUrl`, `previewUrl`, and an `ApiError` that surfaces the server's `detail` |
-| [lib/fastDownload.ts](frontend/lib/fastDownload.ts) | fetches a result in up to 64 pieces over 12 connections, because the hosted API's tunnel slows each connection and not the total. Off unless `NEXT_PUBLIC_DOWNLOAD_BASES` is set; `DownloadButton` falls back to the normal link when it fails |
+| [lib/fastDownload.ts](frontend/lib/fastDownload.ts) | fetches a result in up to 64 pieces over 12 connections, because the hosted API's tunnel slows each connection and not the total. Off unless `NEXT_PUBLIC_DOWNLOAD_BASES` is set; `DownloadButton` falls back to the normal link when it fails. Also fetches Instagram files straight from Instagram's servers |
+| [lib/zip.ts](frontend/lib/zip.ts) | packs a carousel into a ZIP in the browser, uncompressed |
 | [lib/tools.ts](frontend/lib/tools.ts) | the registry described above |
 | [lib/thumbnails.ts](frontend/lib/thumbnails.ts) | renders PDF page thumbnails with pdf.js **in the browser** — the file is already there, so previewing needs no upload round-trip. 180px wide, with a progress callback |
 | [lib/useUpload.ts](frontend/lib/useUpload.ts) | one page's upload: progress, cancel and retry. `UploadStatus` draws it; `UploadZone` takes it as `upload` |
@@ -768,7 +778,7 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_social_video.py` | 85 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups |
+| `test_social_video.py` | 104 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
 | `test_image_processors.py` | 46 | the ten image processors |
 | `test_media_processors.py` | 45 | the ten video processors |
 | `test_image_api.py` | 31 | image endpoints |

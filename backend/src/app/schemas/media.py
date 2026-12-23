@@ -99,13 +99,24 @@ class SocialVideoInfoRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 
 
-class SocialVideoInfoResponse(BaseModel):
+class SocialInfoResponse(BaseModel):
     title: str
     uploader: str
-    duration: int
-    #: The preview image inlined as a data URI, so the browser never has to
-    #: request anything from the platform itself.
+    #: The preview image inlined as a data URI. With `direct_urls`, its address on
+    #: Instagram's servers instead.
     thumbnail: str | None = None
+    #: The finished files on Instagram's own servers, in order, for the browser to
+    #: fetch itself. Empty when it has to ask this server for the file.
+    direct_urls: list[str] = []
+    #: What to save it as.
+    filename: str
+    #: Size of everything in the post. None when the platform does not say.
+    size_bytes: int | None = None
+    #: Seconds, when the post is one video. 0 when it is not, or when unknown.
+    duration: int = 0
+
+
+class SocialVideoInfoResponse(SocialInfoResponse):
     #: Height of the best rendition on offer, or of the photo. 0 when unknown.
     height: int
     #: "video", or "image" for a Pinterest photo pin.
@@ -118,11 +129,6 @@ class SocialVideoDownloadRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 
 
-class InstagramReelDownloadRequest(SocialVideoDownloadRequest):
-    #: "fast" takes a smaller rendition, about 2.5 MB per 10 seconds of video.
-    quality: Literal["fast", "original"] = "original"
-
-
 class InstagramPostItem(BaseModel):
     #: "video" or "image".
     kind: str
@@ -130,8 +136,5 @@ class InstagramPostItem(BaseModel):
     height: int
 
 
-class InstagramPostInfoResponse(BaseModel):
-    title: str
-    uploader: str
-    thumbnail: str | None = None
+class InstagramPostInfoResponse(SocialInfoResponse):
     items: list[InstagramPostItem]

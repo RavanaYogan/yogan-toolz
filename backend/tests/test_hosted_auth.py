@@ -1,6 +1,9 @@
 """Hosted mode: sign-in, per-user isolation, signed downloads, rate limit."""
 
 import json
+import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -47,6 +50,29 @@ def hosted(monkeypatch):
 def client(workspace):
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.mark.parametrize("hosted_mode, status", [("true", 404), ("false", 200)])
+def test_only_a_local_api_shows_its_docs(tmp_path, hosted_mode, status):
+    """In a process of its own, because the setting is read when the app is created."""
+    script = (
+        "from fastapi.testclient import TestClient\n"
+        "from app.main import app\n"
+        "client = TestClient(app)\n"
+        "print(*[client.get(path).status_code for path in ('/openapi.json', '/docs', '/redoc', '/health')])"
+    )
+    environment = os.environ | {
+        "YOGAN_AUTH_REQUIRED": hosted_mode,
+        "YOGAN_SUPABASE_URL": SUPABASE_URL,
+        "YOGAN_WORKSPACE_ROOT": str(tmp_path),
+        "PYTHONPATH": str(Path(__file__).parents[1] / "src"),
+    }
+
+    run = subprocess.run(
+        [sys.executable, "-c", script], env=environment, capture_output=True, text=True, check=True
+    )
+
+    assert run.stdout.split() == [str(status)] * 3 + ["200"]
 
 
 def _upload(client: TestClient, path: Path, headers: dict | None = None):

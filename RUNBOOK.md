@@ -149,7 +149,7 @@ npm run dev
 ```
 
 Open http://localhost:3000. Check the API with `curl localhost:8000/health`
-(expects `{"status":"ok"}`). Interactive API docs: http://localhost:8000/docs.
+(expects `{"status":"ok"}`). Interactive API docs, on a local API only: http://localhost:8000/docs.
 
 ### When :3000 or :8000 is already taken
 
@@ -542,9 +542,11 @@ document, no filename, no identifier of yours. The outbound traffic is the
 metadata lookup, the preview thumbnail, and the media itself. Your IP address is
 visible to the platform, as it would be visiting the site in a browser.
 
-The preview image is fetched **server-side** and inlined into the API response
-as a data URI, so the browser never makes its own request to the platform. That
-is deliberate: it keeps the network calls in a place that is logged.
+For Instagram, the visitor's browser fetches the preview and the files straight
+from Instagram's servers, so Instagram sees the visitor's IP address too. That is
+deliberate: the hosted API's tunnel is slow, and Instagram's servers are not. The
+API makes the file itself only when that fails. For Pinterest, everything goes
+through the API, with the preview inlined as a data URI.
 
 ### Why the URL is restricted
 
