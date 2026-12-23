@@ -9,7 +9,9 @@ import hmac
 import io
 import shutil
 import struct
+import threading
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -736,7 +738,7 @@ def test_a_real_video_gives_its_size_and_length(make_video, monkeypatch):
     class Served(io.BytesIO):
         headers = {"Content-Range": f"bytes 0-65535/{len(content)}"}
 
-    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout: Served(content))
+    monkeypatch.setattr(social_video_service, "_open_checked", lambda request, timeout: Served(content))
     # The test video keeps its index at the end.
     monkeypatch.setattr(social_video_service, "PEEK_BYTES", len(content))
 
@@ -747,9 +749,50 @@ def test_an_unreachable_file_has_no_size_or_length(monkeypatch):
     def refuse(request, timeout):
         raise OSError("refused")
 
-    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(social_video_service, "_open_checked", refuse)
 
     assert REAL_PEEK(f"{CDN}/a.mp4") == (0, 0)
+
+
+@pytest.fixture
+def redirecting_server():
+    """A local server that sends /start on to /elsewhere, and the paths it was asked for."""
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(302 if self.path == "/start" else 200)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_details):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", asked
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_size_check_does_not_follow_a_redirect(redirecting_server):
+    address, asked = redirecting_server
+
+    assert REAL_PEEK(f"{address}/start") == (0, 0)
+    assert asked == ["/start"]
+
+
+def test_a_photo_download_does_not_follow_a_redirect(redirecting_server, monkeypatch, tmp_path):
+    address, asked = redirecting_server
+    monkeypatch.setattr(social_video_service, "_on_hosts", lambda url, suffixes: True)
+
+    with pytest.raises(ValidationError, match="could not be fetched"):
+        social_video_service._fetch_image(f"{address}/start", tmp_path / "out.jpg")
+
+    assert asked == ["/start"]
+    assert not (tmp_path / "out.jpg").exists()
 
 
 def test_a_pin_it_link_that_loops_is_refused(fake_redirect):
@@ -1062,7 +1105,7 @@ def test_a_transparent_png_is_saved_on_white(tmp_path, monkeypatch):
     buffer = io.BytesIO()
     Image.new("RGBA", (8, 8), (0, 0, 0, 0)).save(buffer, "PNG")
     monkeypatch.setattr(
-        urllib.request, "urlopen", lambda request, timeout: FakeImageResponse(buffer.getvalue())
+        social_video_service, "_open_checked", lambda request, timeout: FakeImageResponse(buffer.getvalue())
     )
 
     saved = social_video_service._fetch_image(

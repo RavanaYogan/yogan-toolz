@@ -522,6 +522,8 @@ path. So:
   Whoever has a link can use it for that one video until it expires. Photo pins, pins
   with a sharper HLS version, and everything when the relay is off or fails go
   through the API.
+- **No redirects from a checked host.** Size checks and photo downloads refuse a
+  redirect, since it could lead to a host that was never checked.
 - **One lookup per post.** Details are kept in memory for `METADATA_KEPT_SECONDS`
   and reused by the download and by everyone else who asks for the same post. The
   part of a share link that tells who shared it does not count. That saves seconds
@@ -789,7 +791,7 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_social_video.py` | 121 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
+| `test_social_video.py` | 123 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
 | `test_image_processors.py` | 46 | the ten image processors |
 | `test_media_processors.py` | 45 | the ten video processors |
 | `test_image_api.py` | 31 | image endpoints |

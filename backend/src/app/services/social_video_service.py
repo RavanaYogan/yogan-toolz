@@ -424,11 +424,21 @@ def _video_seconds(start: bytes) -> int:
     return round(length / timescale) if timescale else 0
 
 
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_details) -> None:
+        return None
+
+
+#: Opens an address whose host was checked. A redirect is an error, since it could
+#: lead to any other host.
+_open_checked = urllib.request.build_opener(_RefuseRedirects).open
+
+
 def _peek(url: str) -> tuple[int, int]:
     """A file's size and, for a video, its length in seconds. 0 for what is unknown."""
     headers = {"User-Agent": "Mozilla/5.0", "Range": f"bytes=0-{PEEK_BYTES - 1}"}
     try:
-        with urllib.request.urlopen(  # noqa: S310 - callers check the host
+        with _open_checked(
             urllib.request.Request(url, headers=headers), timeout=PEEK_TIMEOUT_SECONDS
         ) as response:
             whole = (response.headers.get("Content-Range") or "").rpartition("/")[2]
@@ -741,9 +751,7 @@ def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) ->
         url, headers={"User-Agent": "Mozilla/5.0", "Referer": referer}
     )
     try:
-        with urllib.request.urlopen(  # noqa: S310 - host checked against the CDN allowlist above
-            request, timeout=NETWORK_TIMEOUT_SECONDS
-        ) as response:
+        with _open_checked(request, timeout=NETWORK_TIMEOUT_SECONDS) as response:
             payload = response.read(MAX_IMAGE_BYTES + 1)
     except OSError as exc:
         raise ValidationError("A photo in that post could not be fetched.") from exc
