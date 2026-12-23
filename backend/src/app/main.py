@@ -65,7 +65,13 @@ async def lifespan(app: FastAPI):
         await task
 
 
-app = FastAPI(title="YOGAN-Toolz", version="2.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="YOGAN-Toolz",
+    version="2.1.0",
+    lifespan=lifespan,
+    # A hosted API does not publish its own map. Without it, /docs and /redoc are off too.
+    openapi_url=None if settings.auth_required else "/openapi.json",
+)
 
 app.add_middleware(
     CORSMiddleware,
