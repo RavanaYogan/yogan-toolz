@@ -29,14 +29,16 @@ type Props = {
 
 /** More new characters at once than anyone types: the link was pasted. */
 const PASTED_CHARACTERS = 8;
-const MEGABYTE = 1024 * 1024;
+/** Counted as phones do in their file lists, so the size here matches the saved file. */
+const MEGABYTE = 1_000_000;
 
 function formatDuration(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
 }
 
 function formatSize(bytes: number): string {
-  return bytes < MEGABYTE ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / MEGABYTE).toFixed(1)} MB`;
+  return bytes < MEGABYTE ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / MEGABYTE).toFixed(1)} MB`;
 }
 
 function plural(count: number, word: string): string {
@@ -61,7 +63,7 @@ function summary(info: Info): string {
 }
 
 /** `seconds` is null when the browser downloads the file by itself, so its end is unknown. */
-type Saved = { url: string; filename: string; seconds: number | null };
+type Saved = { url: string; filename: string; seconds: number | null; isBackup: boolean };
 
 /** Paste a Pinterest or Instagram link, see the post, save what is in it. */
 export default function SocialDownload({ slug, title, description, platform, placeholder }: Props) {
@@ -165,6 +167,8 @@ export default function SocialDownload({ slug, title, description, platform, pla
   ): Promise<{ file: Blob | string; filename: string } | null> {
     const made = await socialVideoDownload(slug, url.trim());
     if (signal.aborted) return null;
+    // The API may pick another version than the one the preview measured.
+    setInfo((shown) => shown && { ...shown, size_bytes: made.size_bytes ?? shown.size_bytes });
     const address = downloadUrl(made.result_id, made.download_token);
     if (canDownloadInPieces) {
       try {
@@ -206,13 +210,15 @@ export default function SocialDownload({ slug, title, description, platform, pla
       if (signal.aborted) return;
       if (ready) {
         const { file, filename } = ready;
+        const isBackup = !direct && Boolean(info.direct_urls?.length);
         const finished =
           typeof file === "string"
-            ? { url: file, filename, seconds: null }
+            ? { url: file, filename, seconds: null, isBackup }
             : {
                 url: URL.createObjectURL(file),
                 filename,
                 seconds: Math.max(Math.round((Date.now() - started) / 1000), 1),
+                isBackup,
               };
         setSaved(finished);
         saveFile(finished.url, finished.filename);
@@ -232,7 +238,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
   const facts = info
     ? [
         { label: "Size", value: info.size_bytes ? formatSize(info.size_bytes) : "" },
-        { label: "Time", value: info.duration ? formatDuration(info.duration) : "" },
+        { label: "Video length", value: info.duration ? formatDuration(info.duration) : "" },
       ].filter((fact) => fact.value)
     : [];
 
@@ -344,6 +350,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
                 {saved.seconds === null
                   ? "Your browser is downloading it now."
                   : `Saved to your downloads in ${saved.seconds} s.`}
+                {saved.isBackup && " Instagram did not answer this device directly, so it came through our slower server."}
               </p>
             )}
           </div>
