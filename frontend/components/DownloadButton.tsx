@@ -5,14 +5,7 @@ import { Download } from "lucide-react";
 
 import { downloadUrl } from "@/lib/api";
 import type { ProcessResult } from "@/lib/api";
-import { canDownloadInPieces, downloadInPieces } from "@/lib/fastDownload";
-
-function save(url: string, filename?: string) {
-  const link = document.createElement("a");
-  link.href = url;
-  if (filename) link.download = filename;
-  link.click();
-}
+import { canDownloadInPieces, downloadInPieces, saveFile } from "@/lib/fastDownload";
 
 /** Saves a result: a plain link, or in pieces with a percentage where the site is set up for it. */
 export default function DownloadButton({ result }: { result: ProcessResult }) {
@@ -40,13 +33,13 @@ export default function DownloadButton({ result }: { result: ProcessResult }) {
         const file = await downloadInPieces(url, result.size_bytes, setPercent, controller.signal);
         savedUrl.current = URL.createObjectURL(file);
       } catch {
-        if (!controller.signal.aborted) save(url);
+        if (!controller.signal.aborted) saveFile(url);
         return;
       } finally {
         setPercent(null);
       }
     }
-    save(savedUrl.current, result.filename);
+    saveFile(savedUrl.current, result.filename);
   }
 
   return (

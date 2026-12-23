@@ -18,13 +18,6 @@ type Props = {
    * Absent for the tools whose input is not a picture.
    */
   beforeUrl?: string | null;
-  /**
-   * A still to show in place of a media player. Used where playing the result
-   * back would mean streaming the whole file again for no benefit — a
-   * downloaded video is hundreds of megabytes, and a thumbnail already says
-   * what it is.
-   */
-  previewImage?: string | null;
 };
 
 const PREVIEWABLE_IMAGE = [".gif", ".jpg", ".jpeg", ".png", ".webp", ".bmp"];
@@ -49,20 +42,13 @@ export default function CompletedState({
   result,
   onReset,
   beforeUrl,
-  previewImage,
 }: Props) {
   const summary = summarise(result);
   const details = Object.entries(result.details ?? {});
   const name = result.filename.toLowerCase();
-  // A supplied still replaces every player: it is the caller saying the result
-  // is too big to be worth re-fetching just to look at.
-  const still = previewImage ?? null;
-  const previewableImage =
-    !still && PREVIEWABLE_IMAGE.some((suffix) => name.endsWith(suffix));
-  const previewableVideo =
-    !still && PREVIEWABLE_VIDEO.some((suffix) => name.endsWith(suffix));
-  const previewableAudio =
-    !still && PREVIEWABLE_AUDIO.some((suffix) => name.endsWith(suffix));
+  const previewableImage = PREVIEWABLE_IMAGE.some((suffix) => name.endsWith(suffix));
+  const previewableVideo = PREVIEWABLE_VIDEO.some((suffix) => name.endsWith(suffix));
+  const previewableAudio = PREVIEWABLE_AUDIO.some((suffix) => name.endsWith(suffix));
   const checkerboard = ALPHA_CAPABLE.some((suffix) => name.endsWith(suffix));
   const output = result.local_url ?? previewUrl(result.result_id, result.download_token);
 
@@ -86,18 +72,6 @@ export default function CompletedState({
         {result.filename}
         {summary && ` · ${summary}`}
       </p>
-
-      {still && (
-        <div className="mx-auto mt-7 max-w-sm overflow-hidden rounded-2xl shadow-[inset_0_0_0_1px_rgb(var(--ink-rgb)/0.15)]">
-          {/* eslint-disable-next-line @next/next/no-img-element -- an inlined
-              data URI from our own API, not a build-time asset. */}
-          <img
-            src={still}
-            alt={`Preview of ${result.filename}`}
-            className="aspect-video w-full object-cover"
-          />
-        </div>
-      )}
 
       {/* A visible or playable result is worth showing: it is the whole
           point of the tool. With the input to hand, show the change rather

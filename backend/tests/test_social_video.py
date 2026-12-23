@@ -7,6 +7,7 @@ redirect is stubbed, so nothing here touches the network.
 import base64
 import io
 import shutil
+import struct
 import urllib.request
 from pathlib import Path
 
@@ -24,6 +25,11 @@ from app.services.social_video_service import INSTAGRAM, PINTEREST
 from app.services.validation_service import ValidationError
 
 
+REEL = "https://www.instagram.com/reel/a/"
+REAL_PEEK = social_video_service._peek
+CDN = "https://scontent.cdninstagram.com/v/photo"
+
+
 @pytest.fixture
 def client(workspace):
     with TestClient(app) as test_client:
@@ -31,8 +37,9 @@ def client(workspace):
 
 
 @pytest.fixture(autouse=True)
-def nothing_kept():
+def nothing_kept_and_no_network(monkeypatch):
     social_video_service._kept_metadata.clear()
+    monkeypatch.setattr(social_video_service, "_peek", lambda url: (1000, 38))
 
 
 class FakeYDL:
@@ -97,7 +104,7 @@ def fake_ydl(monkeypatch):
 
 
 def _fake_download_from(source: Path):
-    def fake_download(platform, url, target_dir, *, fast=False):
+    def fake_download(platform, url, target_dir):
         produced = Path(target_dir) / "download.mp4"
         shutil.copy(source, produced)
         return produced
@@ -284,9 +291,6 @@ def test_titles_fall_back_per_platform():
 # --- Processor ---
 
 
-REEL = "https://www.instagram.com/reel/a/"
-
-
 def _writes_a_file(options):
     Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
 
@@ -337,16 +341,18 @@ def _rendition(name, width, height, kbps):
 
 
 @pytest.mark.parametrize(
-    "fast, renditions, expected",
+    "platform, renditions, expected",
     [
-        (True, [(720, 1280, 755), (720, 1280, 2061), (720, 1280, 2916), (1080, 1920, 5819)], "2061"),
-        (True, [(720, 1280, 510), (720, 1280, 1036), (720, 1280, 1966), (720, 1280, 3140)], "1966"),
-        (True, [(322, 572, 447), (504, 896, 953), (720, 1280, 1795)], "1795"),
-        (True, [(1080, 1920, 5819)], "5819"),
-        (False, [(720, 1280, 755), (1080, 1920, 4486), (1080, 1920, 5819)], "5819"),
+        (INSTAGRAM, [(720, 1280, 755), (720, 1280, 2061), (720, 1280, 2916), (1080, 1920, 5819)], "2061"),
+        (INSTAGRAM, [(720, 1280, 510), (720, 1280, 1036), (720, 1280, 1966), (720, 1280, 3140)], "1966"),
+        (INSTAGRAM, [(322, 572, 447), (504, 896, 953), (720, 1280, 1795)], "1795"),
+        (INSTAGRAM, [(1080, 1920, 5819)], "5819"),
+        (PINTEREST, [(720, 1280, 755), (1080, 1920, 4486), (1080, 1920, 5819)], "5819"),
     ],
 )
-def test_fast_takes_the_rendition_nearest_the_target(tmp_path, monkeypatch, fast, renditions, expected):
+def test_a_reel_takes_the_rendition_nearest_the_target(
+    tmp_path, monkeypatch, platform, renditions, expected
+):
     """Runs yt-dlp's real choice, with only the lookup and the transfer replaced."""
     import yt_dlp
 
@@ -368,7 +374,8 @@ def test_fast_takes_the_rendition_nearest_the_target(tmp_path, monkeypatch, fast
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", ChoosingYDL)
 
-    social_video_service.download(INSTAGRAM, REEL, tmp_path, fast=fast)
+    link = {"pinterest": "https://www.pinterest.com/pin/1/", "instagram": REEL}[platform.key]
+    social_video_service.download(platform, link, tmp_path)
 
     assert chosen == [f"{expected}+sound"]
 
@@ -470,30 +477,140 @@ def test_download_endpoints_name_the_file_after_the_post(
 
 
 @pytest.mark.parametrize(
-    "body, fast", [({}, False), ({"quality": "original"}, False), ({"quality": "fast"}, True)]
+    "path, url",
+    [
+        ("pinterest", "https://www.pinterest.com/pin/1/"),
+        ("instagram-reels", "https://www.instagram.com/reel/a/"),
+        ("instagram-post", "https://www.instagram.com/p/a/"),
+    ],
 )
-def test_the_reel_endpoint_passes_the_quality_on(client, fake_ydl, make_video, monkeypatch, body, fast):
-    source = make_video("source.mp4", seconds=1.0, size="360x640")
+def test_only_the_preview_asks_for_the_picture_and_the_size(client, fake_ydl, monkeypatch, path, url):
+    host = "https://v1.pinimg.com" if path == "pinterest" else CDN
+    fake_ydl.info |= {
+        "thumbnail": "https://elsewhere.test/cover.jpg",
+        "formats": [{"format_id": "1", "url": f"{host}/1.mp4", "protocol": "https", "height": 9}],
+    }
     asked = []
-
-    def fake_download(platform, url, target_dir, *, fast=False):
-        asked.append(fast)
-        return Path(shutil.copy(source, target_dir / "download.mp4"))
-
-    monkeypatch.setattr(social_video_service, "download", fake_download)
-
-    response = client.post("/api/v1/tools/instagram-reels-download", json={"url": REEL} | body)
-
-    assert response.status_code == 200
-    assert asked == [fast]
-
-
-def test_the_reel_endpoint_refuses_an_unknown_quality(client, fake_ydl):
-    response = client.post(
-        "/api/v1/tools/instagram-reels-download", json={"url": REEL, "quality": "tiny"}
+    monkeypatch.setattr(social_video_service, "_peek", lambda url: asked.append("size") or (1000, 38))
+    monkeypatch.setattr(
+        social_video_service, "_fetch_thumbnail", lambda url: asked.append("picture") if url else None
     )
 
-    assert response.status_code == 422
+    client.post(f"/api/v1/tools/{path}-info", json={"url": url})
+    assert "size" in asked
+
+    asked.clear()
+    client.post(f"/api/v1/tools/{path}-download", json={"url": url})
+    assert asked == []
+
+
+def _served(name, **overrides):
+    """A format as yt-dlp lists it for Instagram's servers."""
+    return {"format_id": name, "url": f"{CDN}/{name}.mp4", "protocol": "https"} | overrides
+
+
+def test_a_reel_is_offered_straight_from_instagram(client, fake_ydl):
+    fake_ydl.info |= {
+        "thumbnail": f"{CDN}/cover.jpg",
+        "formats": [
+            _served("dash-sound", vcodec="none"),
+            _served("1"),
+            _served("2"),
+            _served("dash-picture", height=1920, width=1080, vcodec="vp9", acodec="none"),
+        ],
+    }
+
+    body = client.post("/api/v1/tools/instagram-reels-info", json={"url": REEL}).json()
+
+    assert body["direct_urls"] == [f"{CDN}/2.mp4"]
+    assert body["thumbnail"] == f"{CDN}/cover.jpg"
+    assert body["filename"] == "A_Test_Reel.mp4"
+    assert body["size_bytes"] == 1000
+    assert body["duration"] == 15
+
+
+@pytest.mark.parametrize(
+    "served",
+    [
+        _served("dash-only", vcodec="vp9", acodec="none", height=1280),
+        _served("1", url="http://scontent.cdninstagram.com/a.mp4", height=1280),
+        _served("1", url="https://cdninstagram.com.evil.test/a.mp4", height=1280),
+        _served("1", url="https://evil.test/a.mp4", height=1280),
+    ],
+)
+def test_only_finished_files_on_instagram_servers_are_offered(fake_ydl, served):
+    fake_ydl.info |= {"formats": [served]}
+
+    info = social_video_service.probe(INSTAGRAM, REEL)
+
+    assert info.direct_urls == []
+    assert info.size_bytes is None
+
+
+def test_a_pin_video_has_a_size_but_goes_through_the_server(client, fake_ydl):
+    video = {"url": "https://v1.pinimg.com/a.mp4", "protocol": "https", "height": 1920, "width": 1080}
+    playlist = {"url": "https://v1.pinimg.com/a.m3u8", "protocol": "m3u8_native", "height": 1280, "width": 720}
+    fake_ydl.info |= {"formats": [video, playlist]}
+
+    body = client.post(
+        "/api/v1/tools/pinterest-info", json={"url": "https://www.pinterest.com/pin/1/"}
+    ).json()
+
+    assert body["direct_urls"] == []
+    assert body["size_bytes"] == 1000
+
+
+def test_sizes_add_up_or_are_unknown(monkeypatch):
+    facts = {"a": (5, 9), "b": (7, 4), "unknown": (0, 0)}
+    monkeypatch.setattr(social_video_service, "_peek", facts.get)
+
+    assert social_video_service._size_and_length(["a"]) == (5, 9)
+    assert social_video_service._size_and_length(["a", "b"]) == (12, 0)
+    assert social_video_service._size_and_length(["a", "unknown"]) == (None, 0)
+    assert social_video_service._size_and_length([]) == (None, 0)
+
+
+def _movie_header(version, timescale, length):
+    dates, layout = (b"\0" * 16, ">IQ") if version else (b"\0" * 8, ">II")
+    return b"ftyp....moov....mvhd" + bytes([version, 0, 0, 0]) + dates + struct.pack(layout, timescale, length)
+
+
+@pytest.mark.parametrize(
+    "start, seconds",
+    [
+        (_movie_header(0, 1000, 38288), 38),
+        (_movie_header(1, 90000, 90000 * 75), 75),
+        (_movie_header(0, 0, 500), 0),
+        (_movie_header(0, 1000, 38288)[:-6], 0),
+        (b"ftyp....moov....mvhd", 0),
+        (b"\xff\xd8\xff a photo", 0),
+        (b"", 0),
+    ],
+)
+def test_a_video_length_is_read_from_its_first_bytes(start, seconds):
+    assert social_video_service._video_seconds(start) == seconds
+
+
+def test_a_real_video_gives_its_size_and_length(make_video, monkeypatch):
+    content = make_video("source.mp4", seconds=2.0, size="360x640").read_bytes()
+
+    class Served(io.BytesIO):
+        headers = {"Content-Range": f"bytes 0-65535/{len(content)}"}
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout: Served(content))
+    # The test video keeps its index at the end.
+    monkeypatch.setattr(social_video_service, "PEEK_BYTES", len(content))
+
+    assert REAL_PEEK(f"{CDN}/a.mp4") == (len(content), 2)
+
+
+def test_an_unreachable_file_has_no_size_or_length(monkeypatch):
+    def refuse(request, timeout):
+        raise OSError("refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+
+    assert REAL_PEEK(f"{CDN}/a.mp4") == (0, 0)
 
 
 def test_a_pin_it_link_that_loops_is_refused(fake_redirect):
@@ -504,8 +621,6 @@ def test_a_pin_it_link_that_loops_is_refused(fake_redirect):
 
 
 # --- Instagram posts: photos, videos and carousels ---
-
-CDN = "https://scontent.cdninstagram.com/v/photo"
 
 
 def _carousel():
@@ -658,6 +773,39 @@ def test_post_info_endpoint_lists_items(client, fake_ydl):
     body = client.post("/api/v1/tools/instagram-post-info", json={"url": "https://www.instagram.com/p/abc/"}).json()
 
     assert [item["kind"] for item in body["items"]] == ["video", "image"]
+    assert body["filename"] == "Beach_day.zip"
+    # The video is not on Instagram's servers, so the whole post goes through this one.
+    assert body["direct_urls"] == []
+
+
+def test_a_post_is_offered_straight_from_instagram(fake_ydl):
+    fake_ydl.info = _carousel()
+    fake_ydl.info["entries"][0]["formats"] = [_served("1", width=720, height=1280)]
+
+    info = social_video_service.probe_post("https://www.instagram.com/p/abc/")
+
+    assert info.direct_urls == [f"{CDN}/1.mp4", f"{CDN}/b.jpg"]
+    assert info.size_bytes == 2000
+
+
+@pytest.mark.parametrize(
+    "name, is_direct",
+    [
+        ("b.jpg?stp=dst-jpg_e35", True),
+        ("b.jpg?stp=dst-webp_e35", False),
+        ("b.webp", False),
+    ],
+)
+def test_a_photo_that_needs_converting_goes_through_the_server(fake_ydl, name, is_direct):
+    fake_ydl.info = _carousel()
+    photo = f"{CDN}/{name}"
+    fake_ydl.info["entries"] = [
+        {"id": "b", "formats": [], "thumbnails": [{"url": photo, "width": 9, "height": 9}]}
+    ]
+
+    info = social_video_service.probe_post("https://www.instagram.com/p/abc/")
+
+    assert info.direct_urls == ([photo] if is_direct else [])
 
 
 def test_post_download_endpoint_zips_a_carousel(client, fake_ydl, make_video, monkeypatch):

@@ -1,13 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { CloudDownload, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, ClipboardPaste, CloudDownload, X } from "lucide-react";
+import { preconnect } from "react-dom";
 
-import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
-import { Field, RadioRow, SubmitButton, TextInput } from "@/components/ui";
-import { ApiError, socialVideoDownload, socialVideoInfo } from "@/lib/api";
-import type { InstagramPostInfo, ProcessResult, ReelQuality, SocialVideoInfo } from "@/lib/api";
+import { SubmitButton, TextInput } from "@/components/ui";
+import {
+  API_BASE,
+  ApiError,
+  downloadUrl,
+  socialVideoDownload,
+  socialVideoInfo,
+} from "@/lib/api";
+import type { InstagramPostInfo, SocialVideoInfo } from "@/lib/api";
+import { canDownloadInPieces, downloadDirect, downloadInPieces, saveFile } from "@/lib/fastDownload";
+import { zipFiles } from "@/lib/zip";
 
 type Info = SocialVideoInfo | InstagramPostInfo;
 
@@ -19,15 +27,16 @@ type Props = {
   placeholder: string;
 };
 
-const QUALITIES: { value: ReelQuality; label: string; hint: string }[] = [
-  { value: "fast", label: "Fast", hint: "About 2.5 MB per 10 seconds. Looks almost the same." },
-  { value: "original", label: "Original quality", hint: "The largest copy, so it takes longer to save." },
-];
+/** More new characters at once than anyone types: the link was pasted. */
+const PASTED_CHARACTERS = 8;
+const MEGABYTE = 1024 * 1024;
 
 function formatDuration(seconds: number): string {
-  if (!seconds) return "";
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function formatSize(bytes: number): string {
+  return bytes < MEGABYTE ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / MEGABYTE).toFixed(1)} MB`;
 }
 
 function plural(count: number, word: string): string {
@@ -48,69 +57,184 @@ function summary(info: Info): string {
       .filter(Boolean)
       .join(" · ");
   }
-  if (info.kind === "image") {
-    const size = info.width && info.height ? `${info.width}x${info.height}` : "";
-    return [info.uploader, "photo", size].filter(Boolean).join(" · ");
-  }
-  return [info.uploader, formatDuration(info.duration), info.height ? `${info.height}p` : ""]
-    .filter(Boolean)
-    .join(" · ");
+  return [info.uploader, info.kind].filter(Boolean).join(" · ");
 }
 
-/** Paste a Pinterest or Instagram link, preview the post, save what is in it. */
+/** `seconds` is null when the browser downloads the file by itself, so its end is unknown. */
+type Saved = { url: string; filename: string; seconds: number | null };
+
+/** Paste a Pinterest or Instagram link, see the post, save what is in it. */
 export default function SocialDownload({ slug, title, description, platform, placeholder }: Props) {
   const [url, setUrl] = useState("");
   const [info, setInfo] = useState<Info | null>(null);
-  const [quality, setQuality] = useState<ReelQuality>("fast");
-  const isPost = slug === "instagram-post-download";
-  const isReel = slug === "instagram-reels-download";
-  const isPhoto = info !== null && !("items" in info) && info.kind === "image";
-  const [looking, setLooking] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<{ percent: number; secondsLeft: number | null } | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ProcessResult | null>(null);
+  /** Aborted when the link changes, so an answer for an older link is dropped. */
+  const current = useRef<AbortController | null>(null);
+  const isPost = slug === "instagram-post-download";
+  const isPhoto = info !== null && !("items" in info) && info.kind === "image";
 
-  async function fetchInfo() {
-    if (!url.trim()) return;
-    setError(null);
-    setLooking(true);
+  // Opening a connection takes over a second on the hosted site, so it starts before the paste.
+  preconnect(API_BASE, { crossOrigin: "anonymous" });
+
+  useEffect(() => () => current.current?.abort(), []);
+  useEffect(
+    () => () => {
+      if (saved) URL.revokeObjectURL(saved.url);
+    },
+    [saved],
+  );
+
+  function change(next: string) {
+    current.current?.abort();
+    setUrl(next);
     setInfo(null);
+    setOpening(false);
+    setBusy(false);
+    setProgress(null);
+    setSaved(null);
+    setError(null);
+  }
+
+  async function open(link: string) {
+    change(link);
+    const controller = new AbortController();
+    const { signal } = controller;
+    current.current = controller;
+    setOpening(true);
     try {
-      setInfo(await socialVideoInfo<Info>(slug, url.trim()));
-    } catch (lookupError) {
+      const found = await socialVideoInfo<Info>(slug, link.trim());
+      if (signal.aborted) return;
+      setInfo(found);
+    } catch (openError) {
+      if (signal.aborted) return;
       setError(
-        lookupError instanceof ApiError
-          ? lookupError.message
+        openError instanceof ApiError
+          ? openError.message
           : "Could not read that link. Please try again.",
       );
-    } finally {
-      setLooking(false);
+    }
+    setOpening(false);
+  }
+
+  // Phone keyboards insert the clipboard without a paste event, so the length tells.
+  function type(next: string) {
+    const pasted = next.length - url.length > PASTED_CHARACTERS && next.includes("/");
+    if (pasted) void open(next);
+    else change(next);
+  }
+
+  async function paste() {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) await open(text);
+      else setError("Nothing is copied yet. Copy the link first.");
+    } catch {
+      setError("The browser did not allow that. Press and hold the box, then choose Paste.");
     }
   }
 
+  /** The post as one file, straight from Instagram's servers. Null when that does not work. */
+  async function fetchDirect(
+    post: Info,
+    onProgress: (percent: number) => void,
+    signal: AbortSignal,
+  ): Promise<Blob | null> {
+    if (!post.direct_urls?.length) return null;
+    try {
+      const files = await downloadDirect(post.direct_urls, onProgress, signal);
+      if (files.length === 1) return files[0];
+      return await zipFiles(
+        files.map((blob, index) => ({
+          name: `${String(index + 1).padStart(2, "0")}.${blob.type.startsWith("video/") ? "mp4" : "jpg"}`,
+          blob,
+        })),
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /** The post made by the API: the file, or its address when the browser must download it by itself. */
+  async function fetchFromApi(
+    onProgress: (percent: number) => void,
+    signal: AbortSignal,
+  ): Promise<{ file: Blob | string; filename: string } | null> {
+    const made = await socialVideoDownload(slug, url.trim());
+    if (signal.aborted) return null;
+    const address = downloadUrl(made.result_id, made.download_token);
+    if (canDownloadInPieces) {
+      try {
+        const file = await downloadInPieces(address, made.size_bytes, onProgress, signal);
+        return { file, filename: made.filename };
+      } catch {
+        if (signal.aborted) return null;
+      }
+    }
+    return { file: address, filename: made.filename };
+  }
+
   async function download() {
-    if (!info) return;
+    const signal = current.current?.signal;
+    if (!info || !signal) return;
+    if (saved) {
+      saveFile(saved.url, saved.filename);
+      return;
+    }
     setError(null);
     setBusy(true);
+    const started = Date.now();
+    let transferStarted = 0;
+    const onProgress = (percent: number) => {
+      if (signal.aborted) return;
+      transferStarted ||= Date.now();
+      const elapsed = (Date.now() - transferStarted) / 1000;
+      const secondsLeft = percent > 4 && elapsed > 1 ? Math.ceil((elapsed / percent) * (100 - percent)) : null;
+      setProgress({ percent, secondsLeft });
+    };
     try {
-      setResult(await socialVideoDownload(slug, url.trim(), isReel ? quality : undefined));
+      const direct = await fetchDirect(info, onProgress, signal);
+      if (signal.aborted) return;
+      setProgress(null);
+      transferStarted = 0;
+      const ready = direct
+        ? { file: direct, filename: info.filename ?? "download" }
+        : await fetchFromApi(onProgress, signal);
+      if (signal.aborted) return;
+      if (ready) {
+        const { file, filename } = ready;
+        const finished =
+          typeof file === "string"
+            ? { url: file, filename, seconds: null }
+            : {
+                url: URL.createObjectURL(file),
+                filename,
+                seconds: Math.max(Math.round((Date.now() - started) / 1000), 1),
+              };
+        setSaved(finished);
+        saveFile(finished.url, finished.filename);
+      }
     } catch (downloadError) {
+      if (signal.aborted) return;
       setError(
         downloadError instanceof ApiError
           ? downloadError.message
           : "The download failed. Please try again.",
       );
-    } finally {
-      setBusy(false);
     }
+    setProgress(null);
+    setBusy(false);
   }
 
-  function reset() {
-    setUrl("");
-    setInfo(null);
-    setResult(null);
-    setError(null);
-  }
+  const facts = info
+    ? [
+        { label: "Size", value: info.size_bytes ? formatSize(info.size_bytes) : "" },
+        { label: "Time", value: info.duration ? formatDuration(info.duration) : "" },
+      ].filter((fact) => fact.value)
+    : [];
 
   return (
     <ToolShell title={title} slug={slug} description={description}>
@@ -123,100 +247,147 @@ export default function SocialDownload({ slug, title, description, platform, pla
         </p>
       )}
 
-      {result ? (
-        <CompletedState result={result} onReset={reset} previewImage={info?.thumbnail ?? null} />
-      ) : (
-        <div className="rise">
-          <div className="mb-6">
-            <p className="mb-2 text-sm font-medium">{platform} link</p>
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <TextInput
-                  type="url"
-                  ariaLabel={`${platform} link`}
-                  value={url}
-                  placeholder={placeholder}
-                  onChange={setUrl}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={fetchInfo}
-                disabled={looking || busy || !url.trim()}
-                className="btn-liquid flex shrink-0 items-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {looking ? (
-                  <span
-                    aria-hidden
-                    className="spin-slow h-4 w-4 rounded-full border-2 border-white/35 border-t-white"
-                  />
-                ) : (
-                  <Search size={15} aria-hidden />
-                )}
-                {looking ? "Looking…" : "Look up"}
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-faint">
-              Public {platform} posts only. This tool does not fetch arbitrary URLs.
-              Save your own posts or ones you have permission to keep.
-            </p>
-          </div>
-
-          {info && (
-            <div className="rise">
-              <div className="glass mb-6 overflow-hidden">
-                {info.thumbnail && (
-                  /* eslint-disable-next-line @next/next/no-img-element -- an
-                     inlined data URI from our own API, not a build-time asset. */
-                  <img
-                    src={info.thumbnail}
-                    alt={`Preview of ${info.title}`}
-                    className="max-h-[420px] w-full object-contain bg-ink/[0.04]"
-                  />
-                )}
-                <div className="p-4">
-                  <p className="font-medium leading-snug line-clamp-3">{info.title}</p>
-                  <p className="mt-1 text-sm text-muted">{summary(info)}</p>
-                </div>
-              </div>
-
-              {isReel && (
-                <Field label="Quality">
-                  <RadioRow name="quality" value={quality} options={QUALITIES} onChange={setQuality} />
-                </Field>
-              )}
-
-              {busy && (
-                <p className="mb-4 text-sm text-muted">
-                  {isPost
-                    ? "Fetching every photo and video in the post."
-                    : isPhoto
-                      ? "Fetching the full-size photo."
-                      : "Fetching the video and its sound and joining them."}
-                </p>
-              )}
-
-              <SubmitButton
-                label={isPost ? "DOWNLOAD POST" : isPhoto ? "DOWNLOAD PHOTO" : "DOWNLOAD VIDEO"}
-                busy={busy}
-                disabled={false}
-                onClick={download}
+      <div className="rise">
+        <form
+          className="mb-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (url.trim()) void open(url);
+          }}
+        >
+          <p className="mb-2 text-sm font-medium">{platform} link</p>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <TextInput
+                type="url"
+                ariaLabel={`${platform} link`}
+                value={url}
+                placeholder={placeholder}
+                onChange={type}
               />
             </div>
-          )}
+            <LinkButton
+              state={!url ? "paste" : opening || info ? "clear" : "open"}
+              onPaste={paste}
+              onClear={() => change("")}
+            />
+          </div>
+          <p className="mt-2 text-xs text-faint">
+            Public {platform} posts only. This tool does not fetch arbitrary URLs.
+            Save your own posts or ones you have permission to keep.
+          </p>
+        </form>
 
-          {!info && !looking && (
-            <div className="glass flex flex-col items-center gap-3 p-10 text-center">
-              <span className="tile h-14 w-14">
-                <CloudDownload size={26} strokeWidth={1.9} aria-hidden />
-              </span>
-              <p className="text-sm text-muted">
-                Paste a link above to preview it before saving anything.
-              </p>
+        {opening && (
+          <div role="status" className="glass mb-6 overflow-hidden">
+            <div className="h-64 animate-pulse bg-ink/[0.07]" />
+            <p className="p-4 text-sm text-muted">
+              {isPost ? "Getting the post…" : "Getting the video…"}
+            </p>
+          </div>
+        )}
+
+        {info && (
+          <div className="rise">
+            <div className="glass mb-4 overflow-hidden">
+              {info.thumbnail && (
+                /* eslint-disable-next-line @next/next/no-img-element -- a post's
+                   preview, not a build-time asset. */
+                <img
+                  src={info.thumbnail}
+                  alt={`Preview of ${info.title}`}
+                  referrerPolicy="no-referrer"
+                  // Some privacy blockers stop images from Instagram's servers.
+                  onError={(event) => {
+                    event.currentTarget.hidden = true;
+                  }}
+                  className="max-h-72 w-full object-contain bg-ink/[0.04] sm:max-h-[420px]"
+                />
+              )}
+              <div className="p-4">
+                <p className="font-medium leading-snug line-clamp-2">{info.title}</p>
+                <p className="mt-1 text-sm text-muted">{summary(info)}</p>
+              </div>
             </div>
-          )}
-        </div>
-      )}
+
+            {facts.length > 0 && (
+              <dl className="mb-4 flex gap-3 text-center">
+                {facts.map(({ label, value }) => (
+                  <div key={label} className="glass flex-1 px-4 py-3">
+                    <dt className="text-xs text-faint">{label}</dt>
+                    <dd className="mt-0.5 font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            <SubmitButton
+              label={
+                saved
+                  ? "SAVE AGAIN"
+                  : isPost
+                    ? "DOWNLOAD POST"
+                    : isPhoto
+                      ? "DOWNLOAD PHOTO"
+                      : "DOWNLOAD VIDEO"
+              }
+              busy={busy}
+              busyLabel={
+                progress
+                  ? `Downloading ${progress.percent}%${progress.secondsLeft === null ? "" : ` · ${progress.secondsLeft} s left`}`
+                  : "Preparing…"
+              }
+              onClick={download}
+            />
+            {saved && (
+              <p role="status" className="mt-3 text-center text-sm text-muted">
+                {saved.seconds === null
+                  ? "Your browser is downloading it now."
+                  : `Saved to your downloads in ${saved.seconds} s.`}
+              </p>
+            )}
+          </div>
+        )}
+
+        {!info && !opening && (
+          <div className="glass flex flex-col items-center gap-3 p-10 text-center">
+            <span className="tile h-14 w-14">
+              <CloudDownload size={26} strokeWidth={1.9} aria-hidden />
+            </span>
+            <p className="text-sm text-muted">Paste a link and the post shows up here.</p>
+          </div>
+        )}
+      </div>
     </ToolShell>
+  );
+}
+
+const LINK_BUTTONS = {
+  paste: { label: "Paste", Icon: ClipboardPaste },
+  clear: { label: "Clear", Icon: X },
+  open: { label: "Open", Icon: ArrowRight },
+};
+
+/** The one button beside the link box: what it does depends on what the box holds. */
+function LinkButton({
+  state,
+  onPaste,
+  onClear,
+}: {
+  state: keyof typeof LINK_BUTTONS;
+  onPaste: () => void;
+  onClear: () => void;
+}) {
+  const { label, Icon } = LINK_BUTTONS[state];
+  return (
+    <button
+      key={state}
+      type={state === "open" ? "submit" : "button"}
+      onClick={state === "paste" ? onPaste : state === "clear" ? onClear : undefined}
+      className="btn-liquid flex shrink-0 items-center gap-2 px-5 py-3 text-sm font-semibold"
+    >
+      <Icon size={15} aria-hidden />
+      {label}
+    </button>
   );
 }
