@@ -8,7 +8,7 @@ Companion documents:
 
 - **[README.md](README.md)** — short orientation and quick start.
 - **[RUNBOOK.md](RUNBOOK.md)** — setup, running, testing, transferring to another machine, troubleshooting.
-- **[frontend/public/TOOLS.md](frontend/public/TOOLS.md)** — user-facing tool reference, served at `/TOOLS.md` while the app runs.
+- **[docs/TOOLS.md](docs/TOOLS.md)** - user-facing tool reference.
 
 ---
 
@@ -43,7 +43,7 @@ PDF" processor.
 |---|---|
 | Tools | 63 - 23 PDF, 11 image, 10 video, 9 audio, 7 file, 3 social |
 | Backend | Python 3.12, FastAPI, ~6,400 lines in `backend/src` |
-| Tests | 569 collected, 569 pass |
+| Tests | 730 collected, 730 pass |
 | Frontend | Next.js 16, React 19, ~3,600 lines, 44 static routes |
 | External services | none |
 | Outbound network calls | the three social downloaders, behind one flag |
@@ -164,6 +164,9 @@ backend/src/app/
 
   services/            shared, never duplicated inside a processor
     file_service.py        upload intake, result slots, result registration
+    request_guard.py       checks the sign-in and the size of a request before its
+                           body is read
+    work_slots.py          hosted mode: how many jobs run at once, in all and per user
     validation_service.py  input inspection and output validation for PDF,
                            image, GIF, video, audio and ZIP
     workspace_service.py   disk layout, 0700/0600 modes, TTL purge
@@ -556,8 +559,10 @@ file, for the size and length shown on the page.
 
 | Guard | Value |
 |---|---|
-| `MAX_DOWNLOAD_BYTES` | 8 GB |
-| `NETWORK_TIMEOUT_SECONDS` | 30, per socket. No cap on total elapsed time |
+| `MAX_DOWNLOAD_BYTES` | 1 GB for the videos of one post, counted while they arrive |
+| `MAX_IMAGE_BYTES` | 50 MB per photo |
+| `NETWORK_TIMEOUT_SECONDS` | 30, per socket |
+| `LOOKUP_SECONDS`, `DOWNLOAD_SECONDS` | 60 and 300, for all that yt-dlp does in one lookup or download. Short links, previews and photos come on top |
 | `MAX_THUMBNAIL_BYTES` | 4 MB |
 | `RELAY_LINK_SECONDS` | 3600 |
 | `METADATA_KEPT_SECONDS` | 900, for at most 500 posts |
@@ -673,6 +678,9 @@ carries tool-specific facts such as compression sizes or output resolution.
 | Status | Meaning |
 |---|---|
 | 400 | `ValidationError` — bad input, wrong file kind, unsupported codec, expired file |
+| 401, 403 | hosted mode: not signed in, or not on the invite list. Answered before the body is read |
+| 408, 413 | the upload stopped arriving, or the upload or request is too large |
+| 429, 503 | too many requests or jobs from this user, or the server is busy. Try again shortly |
 | 422 | schema violation. The handler returns only `type`, `loc` and `msg` — never the submitted value, because request bodies carry passwords |
 | 500 | `OutputValidationError` — a processor produced an unusable file. The file is deleted; the response says nothing about internals |
 
@@ -779,7 +787,8 @@ download the user did not make. Only the explicit Download button produces
 ## 8. Testing
 
 ```bash
-cd backend  && uv run pytest -q          # 504 passed
+cd backend  && uv run pytest -q          # 730 passed
+cd frontend && npm test                  # 27 passed, needs Node 22.18 or newer
 cd frontend && npm run lint
 cd frontend && npx tsc --noEmit
 cd frontend && npm run build             # catches build-only failures
@@ -792,20 +801,21 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 | File | Tests | Covers |
 |---|---|---|
 | `test_social_video.py` | 123 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
-| `test_image_processors.py` | 46 | the ten image processors |
-| `test_media_processors.py` | 45 | the ten video processors |
-| `test_image_api.py` | 31 | image endpoints |
-| `test_media_api.py` | 26 | video endpoints |
+| `test_request_limits.py` | 76 | sign-in, size and stalled uploads checked before and while the body arrives, work limits, download size and time, giant pages, redaction whatever the page size, playlists, thumbnail hosts |
+| `test_image_processors.py` | 48 | the ten image processors |
+| `test_media_processors.py` | 49 | the ten video processors |
+| `test_image_api.py` | 34 | image endpoints |
+| `test_media_api.py` | 30 | video endpoints |
 | `test_edit_convert_processors.py` | 26 | rotate, crop, watermark, page numbers, jpg-to-pdf |
 | `test_edit_security_processors.py` | 21 | protect, unlock |
 | `test_convert_processors.py` | 14 | pdf-to-image |
 | `test_split_pdf_processor.py` | 15 | split modes |
 | `test_optimize_processors.py` | 15 | compress, repair |
-| `test_ocr_pdf_processor.py` | 16 | OCR PDF: text found, scan untouched, rotated pages placed where seen, skip rules, page cap, model checksum, no network |
+| `test_ocr_pdf_processor.py` | 19 | OCR PDF: text found, scan untouched, rotated pages placed where seen, skip rules, page cap, model checksum, no network |
 | `test_ocr_pdf_api.py` | 4 | OCR PDF endpoint end to end |
 | `test_page_tools_processors.py` | 14 | remove, extract, organize |
 | `test_security_hardening.py` | 13 | file modes, redaction, audit coverage, no password leaks |
-| others | 146 | hosted auth, audio processors and API, folder to ZIP, compare images, merge, split, convert, edit APIs, workspace service |
+| others | 229 | hosted auth, large uploads, document tools, audio processors and API, folder to ZIP, compare images, merge, split, convert, edit APIs, workspace service |
 
 Confidentiality is tested, not asserted:
 [test_security_hardening.py](backend/tests/test_security_hardening.py) checks
@@ -827,6 +837,7 @@ Backend settings read from the environment with a `YOGAN_` prefix
 | `YOGAN_R2_ENDPOINT_URL`, `YOGAN_R2_BUCKET`, `YOGAN_R2_ACCESS_KEY_ID`, `YOGAN_R2_SECRET_ACCESS_KEY` | unset | Cloudflare R2 for videos over the upload cap. All four, or such videos are refused. Setup: [DEPLOY.md](DEPLOY.md) |
 | `YOGAN_LARGE_VIDEO_MAX_BYTES` | `524288000` | 500 MB cap per video sent through R2. Set `NEXT_PUBLIC_LARGE_VIDEO_MAX_MB` on the frontend to match |
 | `YOGAN_LARGE_VIDEO_TOOL_LIMITS` | `{"reverse-video": 104857600}` | tools with their own cap, by slug. Setting it replaces the default, so keep `reverse-video` in it |
+| `YOGAN_MAX_PARALLEL_JOBS`, `YOGAN_MAX_PARALLEL_JOBS_PER_USER` | `4`, `2` | hosted mode: tools and downloads that run at the same time, in all and per user. Others wait up to 45 seconds, then are asked to try again |
 | `YOGAN_CORS_ORIGINS` | `["http://localhost:3000"]` | allowed browser origins |
 | `YOGAN_AUDIT_LOG_FILE` | `~/.local/share/yogan-toolz/audit.log` | audit trail, `0600` |
 | `YOGAN_LOG_FILENAMES` | `false` | log real names instead of digests |
