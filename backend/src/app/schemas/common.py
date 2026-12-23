@@ -27,6 +27,8 @@ class ProcessResponse(BaseModel):
     download_token: str | None = None
     #: Text read from the file as Markdown, for tools that extract it (OCR PDF).
     text: str | None = None
+    #: Size of the result, so the site can fetch it in pieces without asking first.
+    size_bytes: int | None = None
 
 
 class ErrorResponse(BaseModel):

@@ -27,6 +27,7 @@ from app.schemas.media import (
     ExtractAudioRequest,
     InstagramPostInfoResponse,
     InstagramPostItem,
+    InstagramReelDownloadRequest,
     MergeVideoRequest,
     ReverseVideoRequest,
     RotateVideoRequest,
@@ -227,7 +228,7 @@ def _social_info(platform_key: str, url: str) -> SocialVideoInfoResponse:
     )
 
 
-def _social_download(platform_key: str, url: str) -> ProcessResponse:
+def _social_download(platform_key: str, url: str, quality: str = "original") -> ProcessResponse:
     _require_downloads()
     platform = social_video_service.PLATFORMS[platform_key]
     info = social_video_service.probe(platform, url)
@@ -238,6 +239,7 @@ def _social_download(platform_key: str, url: str) -> ProcessResponse:
         filename,
         platform=platform_key,
         url=url,
+        quality=quality,
     )
 
 
@@ -257,8 +259,8 @@ def instagram_reels_info(request: SocialVideoInfoRequest) -> SocialVideoInfoResp
 
 
 @router.post("/instagram-reels-download", response_model=ProcessResponse)
-def instagram_reels_download(request: SocialVideoDownloadRequest) -> ProcessResponse:
-    return _social_download("instagram", request.url)
+def instagram_reels_download(request: InstagramReelDownloadRequest) -> ProcessResponse:
+    return _social_download("instagram", request.url, request.quality)
 
 
 @router.post("/instagram-post-info", response_model=InstagramPostInfoResponse)

@@ -45,6 +45,8 @@ export type ProcessResult = {
   download_token?: string | null;
   /** Text read from the file as Markdown, for tools that extract it (OCR PDF). */
   text?: string | null;
+  /** Size of the result on the server. */
+  size_bytes?: number | null;
   /** Object URL of a result made in this browser, which the server knows nothing about. */
   local_url?: string;
 };
@@ -713,8 +715,16 @@ export async function socialVideoInfo<Info = SocialVideoInfo>(slug: string, url:
   return response.json();
 }
 
-export function socialVideoDownload(slug: string, url: string): Promise<ProcessResult> {
-  return runTool(slug, { url });
+/** "fast" saves a smaller copy, about 2.5 MB per 10 seconds of video. */
+export type ReelQuality = "fast" | "original";
+
+/** `quality` is only for Instagram Reels; the other tools always save the original. */
+export function socialVideoDownload(
+  slug: string,
+  url: string,
+  quality?: ReelQuality,
+): Promise<ProcessResult> {
+  return runTool(slug, { url, quality });
 }
 
 export function downloadUrl(resultId: string, downloadToken?: string | null): string {

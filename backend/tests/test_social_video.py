@@ -4,11 +4,15 @@ Hermetic: yt-dlp is replaced with a fake, and the pin.it
 redirect is stubbed, so nothing here touches the network.
 """
 
+import base64
+import io
 import shutil
+import urllib.request
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.main import app
 from app.processors.social_video_download import (
@@ -26,10 +30,17 @@ def client(workspace):
         yield test_client
 
 
+@pytest.fixture(autouse=True)
+def nothing_kept():
+    social_video_service._kept_metadata.clear()
+
+
 class FakeYDL:
     """Stands in for yt_dlp.YoutubeDL and records the options it was given."""
 
     info: dict = {}
+    #: How often the platform was asked for a post's details.
+    lookups = 0
     raised: Exception | None = None
     last_options: dict = {}
     #: Called with the options on a downloading extract_info, to write files.
@@ -49,11 +60,16 @@ class FakeYDL:
             raise type(self).raised
         if download and type(self).on_download:
             type(self).on_download(type(self).last_options)
+        type(self).lookups += 1
         return type(self).info
 
-    def download(self, urls):
+    def sanitize_info(self, info):
+        return dict(info)
+
+    def process_ie_result(self, info, download):
         if type(self).raised:
             raise type(self).raised
+        type(self).on_download(type(self).last_options)
 
 
 @pytest.fixture
@@ -72,6 +88,7 @@ def fake_ydl(monkeypatch):
         ],
     }
     FakeYDL.raised = None
+    FakeYDL.lookups = 0
     FakeYDL.last_options = {}
     FakeYDL.on_download = None
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
@@ -80,7 +97,7 @@ def fake_ydl(monkeypatch):
 
 
 def _fake_download_from(source: Path):
-    def fake_download(platform, url, target_dir):
+    def fake_download(platform, url, target_dir, *, fast=False):
         produced = Path(target_dir) / "download.mp4"
         shutil.copy(source, produced)
         return produced
@@ -267,6 +284,118 @@ def test_titles_fall_back_per_platform():
 # --- Processor ---
 
 
+REEL = "https://www.instagram.com/reel/a/"
+
+
+def _writes_a_file(options):
+    Path(options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"video")
+
+
+def test_a_download_reuses_the_details_from_the_preview(tmp_path, fake_ydl):
+    fake_ydl.on_download = _writes_a_file
+
+    social_video_service.probe(INSTAGRAM, REEL)
+    social_video_service.download(INSTAGRAM, REEL, tmp_path)
+
+    assert fake_ydl.lookups == 1
+
+
+def test_old_details_are_read_again(fake_ydl, monkeypatch):
+    social_video_service.probe(INSTAGRAM, REEL)
+    monkeypatch.setattr(social_video_service, "METADATA_KEPT_SECONDS", 0)
+    social_video_service.probe(INSTAGRAM, REEL)
+
+    assert fake_ydl.lookups == 2
+
+
+def test_kept_details_are_limited(fake_ydl, monkeypatch):
+    monkeypatch.setattr(social_video_service, "MAX_KEPT_METADATA", 3)
+    for number in range(10):
+        social_video_service.probe(INSTAGRAM, f"https://www.instagram.com/reel/{number}/")
+
+    assert len(social_video_service._kept_metadata) <= 3
+
+
+def test_a_failed_download_reads_the_details_again_next_time(tmp_path, fake_ydl):
+    social_video_service.probe(INSTAGRAM, REEL)
+    fake_ydl.raised = Exception("HTTP Error 403: Forbidden")
+    with pytest.raises(ValidationError):
+        social_video_service.download(INSTAGRAM, REEL, tmp_path)
+
+    fake_ydl.raised = None
+    fake_ydl.on_download = _writes_a_file
+    social_video_service.download(INSTAGRAM, REEL, tmp_path)
+
+    assert fake_ydl.lookups == 2
+
+
+def _rendition(name, width, height, kbps):
+    return {
+        "format_id": name, "url": f"https://cdn.test/{name}", "ext": "mp4", "protocol": "https",
+        "width": width, "height": height, "vcodec": "vp9", "acodec": "none", "vbr": kbps, "tbr": kbps,
+    }
+
+
+@pytest.mark.parametrize(
+    "fast, renditions, expected",
+    [
+        (True, [(720, 1280, 755), (720, 1280, 2061), (720, 1280, 2916), (1080, 1920, 5819)], "2061"),
+        (True, [(720, 1280, 510), (720, 1280, 1036), (720, 1280, 1966), (720, 1280, 3140)], "1966"),
+        (True, [(322, 572, 447), (504, 896, 953), (720, 1280, 1795)], "1795"),
+        (True, [(1080, 1920, 5819)], "5819"),
+        (False, [(720, 1280, 755), (1080, 1920, 4486), (1080, 1920, 5819)], "5819"),
+    ],
+)
+def test_fast_takes_the_rendition_nearest_the_target(tmp_path, monkeypatch, fast, renditions, expected):
+    """Runs yt-dlp's real choice, with only the lookup and the transfer replaced."""
+    import yt_dlp
+
+    chosen = []
+
+    class ChoosingYDL(yt_dlp.YoutubeDL):
+        def extract_info(self, url, download):
+            formats = [_rendition(str(kbps), width, height, kbps) for width, height, kbps in renditions]
+            unmeasured = {"format_id": "whole", "url": "https://cdn.test/whole", "ext": "mp4", "protocol": "https"}
+            sound = _rendition("sound", None, None, 0) | {"vcodec": "none", "acodec": "mp4a.40.5", "abr": 81, "tbr": 81}
+            return {
+                "id": "a", "title": "A", "extractor": "Instagram", "extractor_key": "Instagram",
+                "webpage_url": url, "formats": [sound, unmeasured, *formats],
+            }
+
+        def process_info(self, info):
+            chosen.append(info["format_id"])
+            (tmp_path / "download.mp4").write_bytes(b"video")
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", ChoosingYDL)
+
+    social_video_service.download(INSTAGRAM, REEL, tmp_path, fast=fast)
+
+    assert chosen == [f"{expected}+sound"]
+
+
+def test_previews_are_scaled_down(monkeypatch):
+    buffer = io.BytesIO()
+    Image.effect_noise((1080, 1920), 60).save(buffer, "PNG")
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda request, timeout: FakeImageResponse(buffer.getvalue())
+    )
+
+    preview = social_video_service._fetch_thumbnail(f"{CDN}/cover.png")
+
+    header, payload = preview.split(",")
+    assert header == "data:image/jpeg;base64"
+    with Image.open(io.BytesIO(base64.b64decode(payload))) as image:
+        assert image.size == (270, 480)
+
+
+def test_a_preview_that_is_not_an_image_is_left_out(monkeypatch):
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda request, timeout: FakeImageResponse(b"<html>login</html>")
+    )
+
+    assert social_video_service._fetch_thumbnail(f"{CDN}/cover.jpg") is None
+
+
 def test_a_downloaded_video_is_verified_and_described(tmp_path, make_video, monkeypatch):
     output = tmp_path / "out.mp4"
     source = make_video("source.mp4", seconds=1.0, size="360x640")
@@ -340,6 +469,33 @@ def test_download_endpoints_name_the_file_after_the_post(
     assert body["details"]["Resolution"] == "360x640"
 
 
+@pytest.mark.parametrize(
+    "body, fast", [({}, False), ({"quality": "original"}, False), ({"quality": "fast"}, True)]
+)
+def test_the_reel_endpoint_passes_the_quality_on(client, fake_ydl, make_video, monkeypatch, body, fast):
+    source = make_video("source.mp4", seconds=1.0, size="360x640")
+    asked = []
+
+    def fake_download(platform, url, target_dir, *, fast=False):
+        asked.append(fast)
+        return Path(shutil.copy(source, target_dir / "download.mp4"))
+
+    monkeypatch.setattr(social_video_service, "download", fake_download)
+
+    response = client.post("/api/v1/tools/instagram-reels-download", json={"url": REEL} | body)
+
+    assert response.status_code == 200
+    assert asked == [fast]
+
+
+def test_the_reel_endpoint_refuses_an_unknown_quality(client, fake_ydl):
+    response = client.post(
+        "/api/v1/tools/instagram-reels-download", json={"url": REEL, "quality": "tiny"}
+    )
+
+    assert response.status_code == 422
+
+
 def test_a_pin_it_link_that_loops_is_refused(fake_redirect):
     fake_redirect.locations = {"pin.it/abc": "https://pin.it/abc"}
 
@@ -377,8 +533,6 @@ def _carousel():
 
 
 def _jpeg(path: Path) -> Path:
-    from PIL import Image
-
     Image.new("RGB", (40, 40), (200, 80, 80)).save(path, "JPEG")
     return path
 
@@ -618,11 +772,6 @@ def test_pin_photos_are_only_fetched_from_pinimg(tmp_path, url):
 
 
 def test_a_transparent_png_is_saved_on_white(tmp_path, monkeypatch):
-    import io
-    import urllib.request
-
-    from PIL import Image
-
     buffer = io.BytesIO()
     Image.new("RGBA", (8, 8), (0, 0, 0, 0)).save(buffer, "PNG")
     monkeypatch.setattr(

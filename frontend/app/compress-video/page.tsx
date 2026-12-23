@@ -7,7 +7,7 @@ import SingleFileTool from "@/components/SingleFileTool";
 import { Field, Slider, Toggle } from "@/components/ui";
 import { VIDEO_ACCEPT } from "@/lib/api";
 import type { UploadedFile } from "@/lib/api";
-import { LOCAL_FILE_ID } from "@/lib/localVideo";
+import { LOCAL_FILE_ID, isOverUploadLimit } from "@/lib/localVideo";
 import { MAX_VIDEO_MB } from "@/lib/site";
 import { useLocalVideo } from "@/lib/useLocalVideo";
 
@@ -91,7 +91,7 @@ export default function CompressVideoPage() {
         signal,
       ),
     // The server's encoder makes smaller files at the same quality, so it gets all it takes.
-    wants: (file) => file.size > MAX_VIDEO_MB * 1024 * 1024,
+    wants: isOverUploadLimit,
   });
 
   return (

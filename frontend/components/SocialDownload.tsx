@@ -5,9 +5,9 @@ import { CloudDownload, Search } from "lucide-react";
 
 import CompletedState from "@/components/CompletedState";
 import ToolShell from "@/components/ToolShell";
-import { SubmitButton, TextInput } from "@/components/ui";
+import { Field, RadioRow, SubmitButton, TextInput } from "@/components/ui";
 import { ApiError, socialVideoDownload, socialVideoInfo } from "@/lib/api";
-import type { InstagramPostInfo, ProcessResult, SocialVideoInfo } from "@/lib/api";
+import type { InstagramPostInfo, ProcessResult, ReelQuality, SocialVideoInfo } from "@/lib/api";
 
 type Info = SocialVideoInfo | InstagramPostInfo;
 
@@ -18,6 +18,11 @@ type Props = {
   platform: string;
   placeholder: string;
 };
+
+const QUALITIES: { value: ReelQuality; label: string; hint: string }[] = [
+  { value: "fast", label: "Fast", hint: "About 2.5 MB per 10 seconds. Looks almost the same." },
+  { value: "original", label: "Original quality", hint: "The largest copy, so it takes longer to save." },
+];
 
 function formatDuration(seconds: number): string {
   if (!seconds) return "";
@@ -56,7 +61,9 @@ function summary(info: Info): string {
 export default function SocialDownload({ slug, title, description, platform, placeholder }: Props) {
   const [url, setUrl] = useState("");
   const [info, setInfo] = useState<Info | null>(null);
+  const [quality, setQuality] = useState<ReelQuality>("fast");
   const isPost = slug === "instagram-post-download";
+  const isReel = slug === "instagram-reels-download";
   const isPhoto = info !== null && !("items" in info) && info.kind === "image";
   const [looking, setLooking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,7 +93,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
     setError(null);
     setBusy(true);
     try {
-      setResult(await socialVideoDownload(slug, url.trim()));
+      setResult(await socialVideoDownload(slug, url.trim(), isReel ? quality : undefined));
     } catch (downloadError) {
       setError(
         downloadError instanceof ApiError
@@ -172,6 +179,12 @@ export default function SocialDownload({ slug, title, description, platform, pla
                   <p className="mt-1 text-sm text-muted">{summary(info)}</p>
                 </div>
               </div>
+
+              {isReel && (
+                <Field label="Quality">
+                  <RadioRow name="quality" value={quality} options={QUALITIES} onChange={setQuality} />
+                </Field>
+              )}
 
               {busy && (
                 <p className="mb-4 text-sm text-muted">
