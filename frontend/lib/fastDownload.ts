@@ -9,7 +9,7 @@ const BASES = (process.env.NEXT_PUBLIC_DOWNLOAD_BASES ?? "")
   .filter(Boolean);
 
 const CONNECTIONS_PER_BASE = 6;
-const MIN_PIECE_BYTES = 64 * 1024;
+const MIN_PIECE_BYTES = 32 * 1024;
 /** Bigger files get bigger pieces instead of more, since the server logs every request. */
 const MAX_PIECES = 64;
 const ATTEMPTS = 4;
@@ -44,18 +44,20 @@ async function readBytes(
 }
 
 /**
- * Downloads an API file over many connections at once. `url` is its normal address.
+ * Downloads an API file over many connections at once. `url` is its normal address,
+ * `size` its length in bytes when known; without it, one more request asks for it.
  * Rejects when that does not work, and the caller then falls back to `url`.
  */
 export async function downloadInPieces(
   url: string,
+  size: number | null | undefined,
   onProgress: (percent: number) => void,
   signal: AbortSignal,
 ): Promise<Blob> {
   const { pathname, search } = new URL(url);
   const addresses = BASES.map((base) => `${base}${pathname}${search}`);
   const failure = new AbortController();
-  let total = 0;
+  let total = size ?? 0;
   let type = "";
   let received = 0;
 
@@ -106,6 +108,7 @@ export async function downloadInPieces(
       const headers = { Range: `bytes=${from}-${from + length - 1}` };
       return await request(address, headers, (response, stillAlive) => {
         if (response.status !== 206) throw new Error(`Status ${response.status}`);
+        type = response.headers.get("Content-Type") ?? "";
         return readBytes(response, length, count, stillAlive);
       });
     } catch (error) {
@@ -115,24 +118,24 @@ export async function downloadInPieces(
   }
 
   // A plain request, because the size in a partial response is hidden from other sites' pages.
-  total = await retrying(0, (address) =>
+  total ||= await retrying(0, (address) =>
     request(address, {}, async (response) => {
       const length = Number(response.headers.get("Content-Length"));
-      type = response.headers.get("Content-Type") ?? "";
       await response.body?.cancel();
       if (!response.ok || !length) throw new Error("The size is unknown");
       return length;
     }),
   );
 
-  const size = Math.max(MIN_PIECE_BYTES, Math.ceil(total / MAX_PIECES));
-  const pieces: Blob[] = new Array(Math.ceil(total / size));
+  const pieceBytes = Math.max(MIN_PIECE_BYTES, Math.ceil(total / MAX_PIECES));
+  const pieces: Blob[] = new Array(Math.ceil(total / pieceBytes));
   let next = 0;
   async function work() {
     while (next < pieces.length) {
       const index = next++;
-      const from = index * size;
-      pieces[index] = await retrying(index, (address) => piece(address, from, Math.min(size, total - from)));
+      const from = index * pieceBytes;
+      const length = Math.min(pieceBytes, total - from);
+      pieces[index] = await retrying(index, (address) => piece(address, from, length));
     }
   }
   try {

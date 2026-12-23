@@ -118,6 +118,11 @@ class SocialVideoDownloadRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 
 
+class InstagramReelDownloadRequest(SocialVideoDownloadRequest):
+    #: "fast" takes a smaller rendition, about 2.5 MB per 10 seconds of video.
+    quality: Literal["fast", "original"] = "original"
+
+
 class InstagramPostItem(BaseModel):
     #: "video" or "image".
     kind: str

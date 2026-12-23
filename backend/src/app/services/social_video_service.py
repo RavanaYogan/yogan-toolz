@@ -6,18 +6,22 @@ top of that, yt-dlp is limited to the one extractor for the platform, so a
 redirect or an unexpected page can never fall through to the generic extractor
 and fetch an arbitrary address.
 
-There is no quality ladder. Both platforms serve a handful of renditions of a
-single upload, so the download takes the best one, joins its video and audio,
-and reports the resolution that actually came out.
+Nothing is re-encoded. Both platforms serve a handful of renditions of a single
+upload, so the download takes the best one, or a small one when asked for speed,
+joins its video and audio, and reports the resolution that actually came out.
 """
 
 import base64
 import http.client
+import io
 import logging
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
+
+from PIL import Image, UnidentifiedImageError
 
 from app.services.validation_service import ValidationError
 
@@ -28,6 +32,16 @@ logger = logging.getLogger(__name__)
 MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
 #: A preview thumbnail past this is not a thumbnail.
 MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
+#: Previews are scaled down to this, since a phone may wait seconds for a full one.
+THUMBNAIL_MAX_PIXELS = 480
+#: A fast download takes the rendition nearest to this: about 2.5 MB per 10 seconds,
+#: and hard to tell from the original. Below about 1000 fine detail visibly smears.
+FAST_VIDEO_KBPS = 2000
+#: Looked-up details are reused this long, so downloading a post that was just
+#: previewed does not ask the platform for them again.
+METADATA_KEPT_SECONDS = 300
+MAX_KEPT_METADATA = 50
+_kept_metadata: dict[str, tuple[float, dict]] = {}
 #: Per-socket read timeout, handed to yt-dlp and to every direct fetch. A
 #: stalled connection aborts after this; there is no cap on total elapsed time.
 NETWORK_TIMEOUT_SECONDS = 30
@@ -52,8 +66,16 @@ def _base_options() -> dict:
     }
 
 
+def _save_jpeg(image: Image.Image, output: Path | io.BytesIO, quality: int) -> None:
+    """Save as JPEG. Transparent areas of a PNG or WebP go white, not black."""
+    rgba = image.convert("RGBA")
+    flattened = Image.new("RGB", rgba.size, "white")
+    flattened.paste(rgba, mask=rgba.getchannel("A"))
+    flattened.save(output, "JPEG", quality=quality)
+
+
 def _fetch_thumbnail(url: str | None) -> str | None:
-    """Fetch the preview image and return it as a data URI.
+    """Fetch the preview image and return it, scaled down, as a data URI.
 
     Inlined rather than handed over as a link so the browser never contacts
     the platform itself: the network call stays on the server, where it is logged.
@@ -68,14 +90,16 @@ def _fetch_thumbnail(url: str | None) -> str | None:
             request, timeout=NETWORK_TIMEOUT_SECONDS
         ) as response:
             payload = response.read(MAX_THUMBNAIL_BYTES + 1)
-            content_type = response.headers.get_content_type() or "image/jpeg"
+        if len(payload) > MAX_THUMBNAIL_BYTES:
+            return None
+        preview = io.BytesIO()
+        with Image.open(io.BytesIO(payload)) as image:
+            image.thumbnail((THUMBNAIL_MAX_PIXELS, THUMBNAIL_MAX_PIXELS))
+            _save_jpeg(image, preview, quality=75)
     except Exception:
         logger.info("Thumbnail fetch failed", extra={"event": "social.thumbnail_failed"})
         return None
-
-    if len(payload) > MAX_THUMBNAIL_BYTES or not content_type.startswith("image/"):
-        return None
-    return f"data:{content_type};base64,{base64.b64encode(payload).decode('ascii')}"
+    return f"data:image/jpeg;base64,{base64.b64encode(preview.getvalue()).decode('ascii')}"
 
 
 def _safe_name(title: str, fallback: str) -> str:
@@ -248,7 +272,7 @@ def _friendly_error(platform: Platform, exc: Exception) -> ValidationError:
 
 
 def _read_metadata(platform: Platform, url: str) -> dict:
-    """Read a post's metadata without downloading anything.
+    """Read a post's metadata without downloading anything, or reuse a recent read.
 
     A Pinterest photo pin has no formats; `ignore_no_formats_error` keeps its
     metadata, image URLs included, instead of failing the lookup.
@@ -256,13 +280,17 @@ def _read_metadata(platform: Platform, url: str) -> dict:
     import yt_dlp
 
     target = validate_url(platform, url)
+    read_at, info = _kept_metadata.get(target, (0.0, None))
+    if info is not None and time.monotonic() - read_at < METADATA_KEPT_SECONDS:
+        return info
+
     options = _options(platform) | {"skip_download": True}
     if platform is PINTEREST:
         options["ignore_no_formats_error"] = True
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            return ydl.extract_info(target, download=False)
+            info = ydl.extract_info(target, download=False)
     except Exception as exc:
         logger.warning(
             "Social video metadata lookup failed",
@@ -274,14 +302,22 @@ def _read_metadata(platform: Platform, url: str) -> dict:
         )
         raise _friendly_error(platform, exc) from exc
 
+    if len(_kept_metadata) >= MAX_KEPT_METADATA:
+        _kept_metadata.clear()
+    _kept_metadata[target] = (time.monotonic(), info)
+    return info
+
+
+def _first_entry(info: dict) -> dict:
+    """The post itself, or the first slide of a carousel."""
+    if info.get("_type") != "playlist":
+        return info
+    return next((entry for entry in info.get("entries") or [] if entry), {})
+
 
 def probe(platform: Platform, url: str) -> MediaInfo:
     """Read a post's details: its best video, or for a Pinterest photo pin, the photo."""
-    info = _read_metadata(platform, url)
-
-    if info.get("_type") == "playlist":
-        entries = [entry for entry in info.get("entries") or [] if entry]
-        info = entries[0] if entries else {}
+    info = _first_entry(_read_metadata(platform, url))
 
     formats = info.get("formats") or ([info] if info.get("url") else [])
     video_formats = [
@@ -318,26 +354,29 @@ def safe_title(platform: Platform, title: str) -> str:
     return _safe_name(title, platform.fallback_title)
 
 
-def download(platform: Platform, url: str, target_dir: Path) -> Path:
-    """Fetch the best rendition of `url` into `target_dir` and return the file."""
+def download(platform: Platform, url: str, target_dir: Path, *, fast: bool = False) -> Path:
+    """Fetch the best rendition of `url`, or a small one when `fast`, and return the file."""
     import yt_dlp
 
-    target = validate_url(platform, url)
+    info = _first_entry(_read_metadata(platform, url))
     options = _options(platform) | {
         "format": "bestvideo*+bestaudio/best",
         "merge_output_format": "mp4",
         "outtmpl": str(target_dir / "download.%(ext)s"),
-        "noplaylist": True,
-        "playlist_items": "1",
         "max_filesize": MAX_DOWNLOAD_BYTES,
         "retries": 2,
         "fragment_retries": 2,
     }
+    if fast:
+        options["format_sort"] = [f"vbr~{FAST_VIDEO_KBPS}"]
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            ydl.download([target])
+            # A copy, because yt-dlp writes its choices into what it is given.
+            ydl.process_ie_result(ydl.sanitize_info(info), download=True)
     except Exception as exc:
+        # The kept media addresses may have expired, so the next try reads them again.
+        _kept_metadata.clear()
         logger.warning(
             "Social video download failed",
             extra={
@@ -494,10 +533,7 @@ def probe_post(url: str) -> PostInfo:
 
 def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) -> Path:
     """Fetch one photo from the platform's image CDN and save it as a JPEG."""
-    import io
     import urllib.request
-
-    from PIL import Image, UnidentifiedImageError
 
     if platform is PINTEREST:
         suffixes, referer = PINTEREST_IMAGE_CDN_SUFFIXES, "https://www.pinterest.com/"
@@ -528,11 +564,7 @@ def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) ->
             if image.format == "JPEG":
                 output_path.write_bytes(payload)
             else:
-                # Transparent areas of a PNG or WebP go white, not black.
-                rgba = image.convert("RGBA")
-                flattened = Image.new("RGB", rgba.size, "white")
-                flattened.paste(rgba, mask=rgba.getchannel("A"))
-                flattened.save(output_path, "JPEG", quality=95)
+                _save_jpeg(image, output_path, quality=95)
     except (UnidentifiedImageError, OSError) as exc:
         raise ValidationError("A photo in that post is not a readable image.") from exc
     return output_path
