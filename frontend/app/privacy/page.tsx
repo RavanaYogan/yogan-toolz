@@ -21,7 +21,7 @@ export const metadata = pageMetadata({
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated={LARGE_VIDEOS ? "22 December 2026" : "4 December 2026"}>
+    <LegalPage title="Privacy Policy" updated="23 December 2026">
       <p>
         {SITE_NAME} is a free set of PDF, image, video and file tools. This page explains
         what we store, why, and for how long. Short version: we keep your account so your
@@ -83,6 +83,11 @@ export default function PrivacyPage() {
         )}
         <li>Vercel: hosting of this website.</li>
         <li>Google and GitHub: only if you choose to sign in with them.</li>
+        <li>
+          Instagram: only in the Instagram tools. Your browser fetches the preview and the files
+          straight from Instagram&apos;s servers, so Instagram sees your IP address, as it does
+          when you open a post there.
+        </li>
       </ul>
 
       <h2>Your rights</h2>

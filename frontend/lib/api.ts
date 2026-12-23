@@ -1,7 +1,7 @@
 import { HOSTED, MAX_UPLOAD_MB, MAX_VIDEO_MB } from "@/lib/site";
 import { getAccessToken, supabase } from "@/lib/supabase";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
 export type UploadKind =
   | "pdf"
@@ -682,12 +682,22 @@ export async function videoFrames(
   return body.frames;
 }
 
-export type SocialVideoInfo = {
+type SocialInfo = {
   title: string;
   uploader: string;
-  duration: number;
-  /** Inlined as a data URI, so the browser never contacts the platform itself. */
+  /** Inlined as a data URI, or with `direct_urls` its address on Instagram's servers. */
   thumbnail: string | null;
+  /** The finished files on Instagram's servers, which any site may fetch. Empty when the API has to. */
+  direct_urls?: string[];
+  /** What to save it as. */
+  filename?: string;
+  /** Size of everything in the post, or null when unknown. */
+  size_bytes?: number | null;
+  /** Seconds, when the post is one video. 0 when it is not, or when unknown. */
+  duration?: number;
+};
+
+export type SocialVideoInfo = SocialInfo & {
   /** Height of the best rendition on offer, or of the photo. 0 when unknown. */
   height: number;
   /** "image" for a Pinterest photo pin, saved as a JPG. */
@@ -696,10 +706,7 @@ export type SocialVideoInfo = {
   width: number;
 };
 
-export type InstagramPostInfo = {
-  title: string;
-  uploader: string;
-  thumbnail: string | null;
+export type InstagramPostInfo = SocialInfo & {
   items: { kind: "video" | "image"; width: number; height: number }[];
 };
 
@@ -715,16 +722,8 @@ export async function socialVideoInfo<Info = SocialVideoInfo>(slug: string, url:
   return response.json();
 }
 
-/** "fast" saves a smaller copy, about 2.5 MB per 10 seconds of video. */
-export type ReelQuality = "fast" | "original";
-
-/** `quality` is only for Instagram Reels; the other tools always save the original. */
-export function socialVideoDownload(
-  slug: string,
-  url: string,
-  quality?: ReelQuality,
-): Promise<ProcessResult> {
-  return runTool(slug, { url, quality });
+export function socialVideoDownload(slug: string, url: string): Promise<ProcessResult> {
+  return runTool(slug, { url });
 }
 
 export function downloadUrl(resultId: string, downloadToken?: string | null): string {

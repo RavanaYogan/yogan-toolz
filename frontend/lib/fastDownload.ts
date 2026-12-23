@@ -43,6 +43,66 @@ async function readBytes(
   return new Blob(parts);
 }
 
+/** One request, given up when it stalls. `receive` gets the response and a sign-of-life callback. */
+async function request<Result>(
+  address: string,
+  init: RequestInit,
+  signals: AbortSignal[],
+  receive: (response: Response, stillAlive: () => void) => Promise<Result>,
+): Promise<Result> {
+  const stalled = new AbortController();
+  let timer = setTimeout(() => stalled.abort(), STALL_MS);
+  const stillAlive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stalled.abort(), STALL_MS);
+  };
+  try {
+    const response = await fetch(address, {
+      ...init,
+      // Chrome's cache lets only one request at a time through for the same address.
+      cache: "no-store",
+      signal: AbortSignal.any([...signals, stalled.signal]),
+    });
+    return await receive(response, stillAlive);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Saves a file under `filename`. The browser ignores the name for another site's address. */
+export function saveFile(url: string, filename?: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  if (filename) link.download = filename;
+  link.click();
+}
+
+/** Downloads files from another site's servers, which must allow it. Rejects when one does not work. */
+export function downloadDirect(
+  urls: string[],
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+): Promise<Blob[]> {
+  // Instagram's servers refuse a request that names another site as the page it came from.
+  const init: RequestInit = { referrerPolicy: "no-referrer" };
+  const done = urls.map(() => 0);
+  return Promise.all(
+    urls.map((url, index) =>
+      request(url, init, [signal], async (response, stillAlive) => {
+        const total = Number(response.headers.get("Content-Length"));
+        if (!response.ok || !total) throw new Error(`Status ${response.status}`);
+        const count = (bytes: number) => {
+          done[index] += bytes / total;
+          const share = done.reduce((sum, part) => sum + part, 0) / urls.length;
+          onProgress(Math.min(Math.floor(share * 100), 99));
+        };
+        const file = await readBytes(response, total, count, stillAlive);
+        return file.slice(0, file.size, response.headers.get("Content-Type") ?? "");
+      }),
+    ),
+  );
+}
+
 /**
  * Downloads an API file over many connections at once. `url` is its normal address,
  * `size` its length in bytes when known; without it, one more request asks for it.
@@ -57,34 +117,10 @@ export async function downloadInPieces(
   const { pathname, search } = new URL(url);
   const addresses = BASES.map((base) => `${base}${pathname}${search}`);
   const failure = new AbortController();
+  const signals = [signal, failure.signal];
   let total = size ?? 0;
   let type = "";
   let received = 0;
-
-  /** One request, given up when it stalls. `receive` gets the response and a sign-of-life callback. */
-  async function request<Result>(
-    address: string,
-    headers: HeadersInit,
-    receive: (response: Response, stillAlive: () => void) => Promise<Result>,
-  ): Promise<Result> {
-    const stalled = new AbortController();
-    let timer = setTimeout(() => stalled.abort(), STALL_MS);
-    const stillAlive = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => stalled.abort(), STALL_MS);
-    };
-    try {
-      const response = await fetch(address, {
-        headers,
-        // Chrome's cache lets only one request at a time through for the same address.
-        cache: "no-store",
-        signal: AbortSignal.any([signal, failure.signal, stalled.signal]),
-      });
-      return await receive(response, stillAlive);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
 
   /** Tries again on a new connection, each time at the next address. */
   async function retrying<Result>(first: number, attempt: (address: string) => Promise<Result>): Promise<Result> {
@@ -106,7 +142,7 @@ export async function downloadInPieces(
     };
     try {
       const headers = { Range: `bytes=${from}-${from + length - 1}` };
-      return await request(address, headers, (response, stillAlive) => {
+      return await request(address, { headers }, signals, (response, stillAlive) => {
         if (response.status !== 206) throw new Error(`Status ${response.status}`);
         type = response.headers.get("Content-Type") ?? "";
         return readBytes(response, length, count, stillAlive);
@@ -119,7 +155,7 @@ export async function downloadInPieces(
 
   // A plain request, because the size in a partial response is hidden from other sites' pages.
   total ||= await retrying(0, (address) =>
-    request(address, {}, async (response) => {
+    request(address, {}, signals, async (response) => {
       const length = Number(response.headers.get("Content-Length"));
       await response.body?.cancel();
       if (!response.ok || !length) throw new Error("The size is unknown");

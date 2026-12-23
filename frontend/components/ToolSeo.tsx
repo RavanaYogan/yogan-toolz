@@ -29,7 +29,7 @@ export default function ToolSeo({ tool }: { tool: Tool }) {
   const steps = fromLink
     ? [
         { name: "Paste the link", text: "Copy the share link and paste it into the box." },
-        { name: "Check the preview", text: "Look up the link to see what is in it before saving anything." },
+        { name: "Check the preview", text: "The post shows up by itself, so you can see what is in it before saving anything." },
         { name: "Download the result", text: "The file is checked automatically, then it is ready to download." },
       ]
     : [
@@ -42,7 +42,7 @@ export default function ToolSeo({ tool }: { tool: Tool }) {
     {
       question: `How do I ${task} online?`,
       answer: fromLink
-        ? `Open ${tool.title} on ${SITE_NAME}, paste the link, look it up, then download the file. Only public posts work, and only save content you own or have permission to keep.`
+        ? `Open ${tool.title} on ${SITE_NAME}, paste the link, check the preview, then download the file. Only public posts work, and only save content you own or have permission to keep.`
         : `Open ${tool.title} on ${SITE_NAME}, upload your ${fileNoun}, adjust the options if you need to, then download the result. It takes a few seconds and works in any browser.`,
     },
     {

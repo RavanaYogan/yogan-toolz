@@ -7,8 +7,12 @@ redirect or an unexpected page can never fall through to the generic extractor
 and fetch an arbitrary address.
 
 Nothing is re-encoded. Both platforms serve a handful of renditions of a single
-upload, so the download takes the best one, or a small one when asked for speed,
-joins its video and audio, and reports the resolution that actually came out.
+upload. The download takes the best one from Pinterest and a smaller one from
+Instagram, joins its video and audio, and reports the resolution that came out.
+
+Instagram also serves finished files that any site may fetch. The lookup passes
+their addresses on, and the browser then saves the post without this server in
+between. Pinterest's servers do not allow that.
 """
 
 import base64
@@ -16,8 +20,11 @@ import http.client
 import io
 import logging
 import re
+import struct
 import time
-from dataclasses import dataclass
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -34,9 +41,9 @@ MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
 MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
 #: Previews are scaled down to this, since a phone may wait seconds for a full one.
 THUMBNAIL_MAX_PIXELS = 480
-#: A fast download takes the rendition nearest to this: about 2.5 MB per 10 seconds,
-#: and hard to tell from the original. Below about 1000 fine detail visibly smears.
-FAST_VIDEO_KBPS = 2000
+#: A reel takes the rendition nearest to this: about 2.5 MB per 10 seconds, and hard
+#: to tell from the original. Below about 1000 fine detail visibly smears.
+REEL_KBPS = 2000
 #: Looked-up details are reused this long, so downloading a post that was just
 #: previewed does not ask the platform for them again.
 METADATA_KEPT_SECONDS = 300
@@ -45,6 +52,11 @@ _kept_metadata: dict[str, tuple[float, dict]] = {}
 #: Per-socket read timeout, handed to yt-dlp and to every direct fetch. A
 #: stalled connection aborts after this; there is no cap on total elapsed time.
 NETWORK_TIMEOUT_SECONDS = 30
+
+#: How much of a file is read for its size and length, and how long that may hold
+#: up the preview.
+PEEK_BYTES = 64 * 1024
+PEEK_TIMEOUT_SECONDS = 5
 
 #: How many redirects a pin.it share link may take to reach a pin.
 MAX_SHORT_LINK_HOPS = 4
@@ -83,8 +95,6 @@ def _fetch_thumbnail(url: str | None) -> str | None:
     if not url:
         return None
     try:
-        import urllib.request
-
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(  # noqa: S310 - host comes from yt-dlp, not the caller
             request, timeout=NETWORK_TIMEOUT_SECONDS
@@ -161,8 +171,8 @@ class MediaInfo:
     uploader: str
     #: Seconds. 0 when the metadata carried none.
     duration: int
-    #: The preview image as a data URI, so the browser makes no request of its
-    #: own to the platform. None when the thumbnail could not be fetched.
+    #: The preview image as a data URI, or its address on Instagram's servers when
+    #: there are `direct_urls`. None when the thumbnail could not be fetched.
     thumbnail: str | None
     #: Height of the best rendition on offer. 0 when the platform reported none.
     height: int
@@ -170,6 +180,10 @@ class MediaInfo:
     kind: str = "video"
     #: Width of the best rendition or of the photo. 0 when unknown.
     width: int = 0
+    #: The finished file on Instagram's servers, for the browser to fetch itself.
+    direct_urls: list[str] = field(default_factory=list)
+    #: None when the platform does not say.
+    size_bytes: int | None = None
 
 
 def _host_allowed(platform: Platform, host: str) -> bool:
@@ -315,6 +329,70 @@ def _first_entry(info: dict) -> dict:
     return next((entry for entry in info.get("entries") or [] if entry), {})
 
 
+def _on_hosts(url: str, suffixes: tuple[str, ...]) -> bool:
+    parsed = urlparse(url)
+    return parsed.scheme == "https" and (parsed.hostname or "").lower().endswith(suffixes)
+
+
+def _finished_video(info: dict, suffixes: tuple[str, ...]) -> str | None:
+    """The best file with picture and sound in one. DASH renditions hold only one, HLS is a playlist."""
+    return next(
+        (
+            entry["url"]
+            for entry in reversed(info.get("formats") or [])
+            if not str(entry.get("format_id")).startswith("dash-")
+            and not str(entry.get("protocol")).startswith("m3u8")
+            and _on_hosts(entry.get("url") or "", suffixes)
+        ),
+        None,
+    )
+
+
+def _video_seconds(start: bytes) -> int:
+    """An MP4's length from its movie header, or 0 when these first bytes do not hold it."""
+    at = start.find(b"mvhd")
+    if at < 0:
+        return 0
+    # After the name: version and flags, two dates, then the timescale and the length.
+    layout, skip = (">IQ", 24) if start[at + 4 : at + 5] == b"\x01" else (">II", 16)
+    try:
+        timescale, length = struct.unpack_from(layout, start, at + skip)
+    except struct.error:
+        return 0
+    return round(length / timescale) if timescale else 0
+
+
+def _peek(url: str) -> tuple[int, int]:
+    """A file's size and, for a video, its length in seconds. 0 for what is unknown."""
+    headers = {"User-Agent": "Mozilla/5.0", "Range": f"bytes=0-{PEEK_BYTES - 1}"}
+    try:
+        with urllib.request.urlopen(  # noqa: S310 - callers check the host
+            urllib.request.Request(url, headers=headers), timeout=PEEK_TIMEOUT_SECONDS
+        ) as response:
+            whole = (response.headers.get("Content-Range") or "").rpartition("/")[2]
+            size = int(whole or response.headers.get("Content-Length") or 0)
+            return size, _video_seconds(response.read(PEEK_BYTES))
+    except (OSError, ValueError, http.client.HTTPException):
+        return 0, 0
+
+
+def _size_and_length(urls: list[str]) -> tuple[int | None, int]:
+    """The combined size of the files, None unless every one is known, and a single video's length."""
+    if not urls:
+        return None, 0
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        facts = list(pool.map(_peek, urls))
+    sizes = [size for size, _ in facts]
+    return sum(sizes) if all(sizes) else None, facts[0][1] if len(facts) == 1 else 0
+
+
+def _preview(url: str | None, direct_urls: list[str]) -> str | None:
+    """The preview's own address where the browser contacts Instagram anyway, else inlined."""
+    if direct_urls and _on_hosts(url or "", IMAGE_CDN_SUFFIXES):
+        return url
+    return _fetch_thumbnail(url)
+
+
 def probe(platform: Platform, url: str) -> MediaInfo:
     """Read a post's details: its best video, or for a Pinterest photo pin, the photo."""
     info = _first_entry(_read_metadata(platform, url))
@@ -337,13 +415,24 @@ def probe(platform: Platform, url: str) -> MediaInfo:
             height=int(image.get("height") or 0),
             kind="image",
             width=int(image.get("width") or 0),
+            size_bytes=(
+                _size_and_length([image["url"]])[0]
+                if _on_hosts(image["url"], PINTEREST_IMAGE_CDN_SUFFIXES)
+                else None
+            ),
         )
 
+    suffixes = IMAGE_CDN_SUFFIXES if platform is INSTAGRAM else PINTEREST_IMAGE_CDN_SUFFIXES
+    finished = _finished_video(info, suffixes)
+    direct_urls = [finished] if finished and platform is INSTAGRAM else []
+    size_bytes, seconds = _size_and_length([finished] if finished else [])
     return MediaInfo(
         title=str(info.get("title") or info.get("description") or platform.fallback_title)[:200],
         uploader=str(info.get("uploader") or info.get("channel") or ""),
-        duration=int(info.get("duration") or 0),
-        thumbnail=_fetch_thumbnail(info.get("thumbnail")),
+        duration=int(info.get("duration") or 0) or seconds,
+        thumbnail=_preview(info.get("thumbnail"), direct_urls),
+        direct_urls=direct_urls,
+        size_bytes=size_bytes,
         height=max((int(entry.get("height") or 0) for entry in video_formats), default=0),
         width=max((int(entry.get("width") or 0) for entry in video_formats), default=0),
     )
@@ -354,8 +443,8 @@ def safe_title(platform: Platform, title: str) -> str:
     return _safe_name(title, platform.fallback_title)
 
 
-def download(platform: Platform, url: str, target_dir: Path, *, fast: bool = False) -> Path:
-    """Fetch the best rendition of `url`, or a small one when `fast`, and return the file."""
+def download(platform: Platform, url: str, target_dir: Path) -> Path:
+    """Fetch the best rendition of `url`, or a smaller one of a reel, and return the file."""
     import yt_dlp
 
     info = _first_entry(_read_metadata(platform, url))
@@ -367,8 +456,8 @@ def download(platform: Platform, url: str, target_dir: Path, *, fast: bool = Fal
         "retries": 2,
         "fragment_retries": 2,
     }
-    if fast:
-        options["format_sort"] = [f"vbr~{FAST_VIDEO_KBPS}"]
+    if platform is INSTAGRAM:
+        options["format_sort"] = [f"vbr~{REEL_KBPS}"]
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
@@ -393,9 +482,9 @@ def download(platform: Platform, url: str, target_dir: Path, *, fast: bool = Fal
     return produced[0]
 
 
-#: Instagram serves post photos from its own CDN. A photo URL comes from
+#: Instagram serves photos and videos from its own CDN. A media URL comes from
 #: yt-dlp's metadata, never from the caller, but is still checked against these
-#: suffixes before it is fetched.
+#: suffixes before it is fetched or passed on.
 IMAGE_CDN_SUFFIXES = (".fbcdn.net", ".cdninstagram.com")
 #: Pinterest serves pin photos from i.pinimg.com, checked the same way.
 PINTEREST_IMAGE_CDN_SUFFIXES = (".pinimg.com",)
@@ -417,6 +506,11 @@ class PostInfo:
     uploader: str
     thumbnail: str | None
     items: list[PostItem]
+    #: Every slide's file on Instagram's servers, or empty when one has none.
+    direct_urls: list[str] = field(default_factory=list)
+    size_bytes: int | None = None
+    #: Seconds, for a post that is one video. 0 otherwise.
+    duration: int = 0
 
 
 def _largest_image(entry: dict) -> dict | None:
@@ -512,10 +606,20 @@ def _first_line(caption: str | None) -> str:
     return next((line.strip() for line in (caption or "").splitlines() if line.strip()), "")[:120]
 
 
+def _slide_url(entry: dict, item: PostItem) -> str | None:
+    """A slide's own file. Photos that are not JPEG are left to `download_post`, which converts them."""
+    if item.kind == "video":
+        return _finished_video(entry, IMAGE_CDN_SUFFIXES)
+    url = _largest_image(entry)["url"]
+    is_jpeg = urlparse(url).path.lower().endswith((".jpg", ".jpeg"))
+    return url if is_jpeg and _on_hosts(url, IMAGE_CDN_SUFFIXES) else None
+
+
 def probe_post(url: str) -> PostInfo:
     """Read a post's details and list the photos and videos in it."""
     info = _extract_post(url, None)
-    items = [item for _, _, item in _post_items(info)]
+    slides = _post_items(info)
+    items = [item for _, _, item in slides]
     if not items:
         raise ValidationError("That Instagram post has no photos or videos to save.")
 
@@ -523,25 +627,28 @@ def probe_post(url: str) -> PostInfo:
         (_largest_image(entry) for entry in info.get("entries") or [] if entry and _largest_image(entry)),
         None,
     )
+    direct_urls = [_slide_url(entry, item) for _, entry, item in slides]
+    if not all(direct_urls):
+        direct_urls = []
+    size_bytes, seconds = _size_and_length(direct_urls)
     return PostInfo(
         title=_first_line(info.get("description")) or str(info.get("title") or INSTAGRAM.fallback_title),
         uploader=str(info.get("channel") or info.get("uploader") or ""),
-        thumbnail=_fetch_thumbnail(cover["url"] if cover else None),
+        thumbnail=_preview(cover["url"] if cover else None, direct_urls),
         items=items,
+        direct_urls=direct_urls,
+        size_bytes=size_bytes,
+        duration=seconds,
     )
 
 
 def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) -> Path:
     """Fetch one photo from the platform's image CDN and save it as a JPEG."""
-    import urllib.request
-
     if platform is PINTEREST:
         suffixes, referer = PINTEREST_IMAGE_CDN_SUFFIXES, "https://www.pinterest.com/"
     else:
         suffixes, referer = IMAGE_CDN_SUFFIXES, "https://www.instagram.com/"
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or not host.endswith(suffixes):
+    if not _on_hosts(url, suffixes):
         raise ValidationError(
             f"{platform.label} pointed a photo at an unexpected host. Nothing was saved."
         )
