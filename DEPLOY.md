@@ -113,6 +113,33 @@ browser puts all pieces into one connection.
 Without the setting, or when a port does not answer, downloads use the normal link.
 To close a port again: `tailscale funnel --tls-terminated-tcp=8443 off`.
 
+### Fast Pinterest videos (Cloudflare Worker, optional)
+
+Pinterest's server lets no other site fetch its videos, so they go through the Funnel. A
+small Worker can pass them on instead. It only answers links that the API signed for a
+signed-in user. Each works for one video and one hour, for whoever has it. The free plan has no charge for traffic and allows 100,000
+requests a day. Past that it answers with an error, and the site uses the Funnel again.
+
+1. Make a secret and add it to `api.env`, with the full path of that file. It never
+   belongs in the repo:
+
+   ```
+   printf '\nYOGAN_PINTEREST_RELAY_SECRET=%s\n' "$(openssl rand -hex 32)" >> ~/.config/yogan-deploy/api.env
+   ```
+
+2. In the Cloudflare dashboard open **Workers & Pages** and create a Worker. Replace its
+   code with `cloudflare/pinterest-relay.js` and deploy it.
+3. In the Worker's **Settings > Variables and Secrets** add `RELAY_SECRET`, type
+   **Secret**, with the value from `api.env`, and deploy.
+4. Add the Worker's address to `api.env`, without quotes, then re-run the container:
+
+   ```
+   YOGAN_PINTEREST_RELAY_URL=https://<worker>.<account>.workers.dev
+   ```
+
+Without both settings pins go through the Funnel, as they do whenever the Worker fails.
+To test the Worker's rules: `node --test cloudflare/*.test.mjs`.
+
 ### Large videos (Cloudflare R2, optional)
 
 Videos over 100 MB skip the Funnel: the browser sends them to an R2 bucket in 16 MB
@@ -283,6 +310,7 @@ $0 a month:
 |---|---|---|
 | Vercel Hobby | Free hosting, HTTPS, `*.vercel.app` domain | Non-commercial use only: no ads or paid plans on the site |
 | Supabase Free | 50,000 monthly users | Pauses after 7 days of zero activity; built-in email is rate limited |
+| Cloudflare Workers Free | 100,000 requests a day, no charge for traffic | Only for fast Pinterest videos. Cloudflare's terms forbid general proxy services |
 | Your PC + Tailscale Personal | Funnel gives a public HTTPS URL | The site's tools are down whenever the PC is off or offline |
 | GitHub Actions | Free for public repos | |
 

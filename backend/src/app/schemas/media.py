@@ -102,11 +102,11 @@ class SocialVideoInfoRequest(BaseModel):
 class SocialInfoResponse(BaseModel):
     title: str
     uploader: str
-    #: The preview image inlined as a data URI. With `direct_urls`, its address on
-    #: Instagram's servers instead.
+    #: The preview image inlined as a data URI, or its address on Instagram's
+    #: servers when `direct_urls` are there too.
     thumbnail: str | None = None
-    #: The finished files on Instagram's own servers, in order, for the browser to
-    #: fetch itself. Empty when it has to ask this server for the file.
+    #: The finished files, in order, for the browser to fetch itself: on Instagram's
+    #: own servers, or through the Pinterest relay. Empty when it has to ask this server.
     direct_urls: list[str] = []
     #: What to save it as.
     filename: str

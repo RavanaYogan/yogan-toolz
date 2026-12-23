@@ -687,7 +687,7 @@ type SocialInfo = {
   uploader: string;
   /** Inlined as a data URI, or with `direct_urls` its address on Instagram's servers. */
   thumbnail: string | null;
-  /** The finished files on Instagram's servers, which any site may fetch. Empty when the API has to. */
+  /** The finished files on Instagram's servers or the Pinterest relay. Empty when the API has to fetch them. */
   direct_urls?: string[];
   /** What to save it as. */
   filename?: string;
