@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     r2_access_key_id: str | None = None
     r2_secret_access_key: SecretStr | None = None
     large_video_max_bytes: int = 500 * 1024 * 1024
+    #: The Cloudflare Worker in cloudflare/pinterest-relay.js, so the browser gets a
+    #: pin's video from there and not from this server. Both are needed.
+    pinterest_relay_url: str | None = None
+    pinterest_relay_secret: SecretStr | None = None
     #: Tools with their own limit, by slug, as JSON:
     #: YOGAN_LARGE_VIDEO_TOOL_LIMITS='{"compress-video": 314572800}'.
     #: Reverse holds every frame in memory, so it stays at the ordinary limit.
