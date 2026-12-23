@@ -24,7 +24,9 @@ import struct
 import threading
 import time
 import urllib.request
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -300,9 +302,9 @@ def _kept(key: tuple[str, str]) -> dict | None:
 
 
 def _keep(key: tuple[str, str], info: dict) -> None:
-    """Keep what was read, unless it came back empty: the next try may get the post."""
+    """Keep what was read, unless a slide came back empty: the next try may get all of it."""
     slides = info.get("entries") or [info]
-    if not any(slide.get("formats") or _largest_image(slide) for slide in slides if slide):
+    if not all(slide and (slide.get("formats") or _largest_image(slide)) for slide in slides):
         return
     with _kept_lock:
         _kept_metadata.pop(key, None)
@@ -315,6 +317,15 @@ def _forget(key: tuple[str, str]) -> None:
     """Drop a post whose media addresses may have expired, so the next try reads them again."""
     with _kept_lock:
         _kept_metadata.pop(key, None)
+
+
+@contextmanager
+def _forget_on_failure(key: tuple[str, str]) -> Iterator[None]:
+    try:
+        yield
+    except Exception:
+        _forget(key)
+        raise
 
 
 def _read_metadata(platform: Platform, url: str) -> dict:
@@ -724,6 +735,11 @@ def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) ->
 
 def download_post(url: str, target_dir: Path) -> list[Path]:
     """Save every photo and video in a post, in slide order, and return the files."""
+    with _forget_on_failure(_post_key("instagram-post", validate_url(INSTAGRAM, url))):
+        return _save_slides(url, target_dir)
+
+
+def _save_slides(url: str, target_dir: Path) -> list[Path]:
     items = _post_items(_extract_post(url, None))
     if any(item.kind == "video" for _, _, item in items):
         _extract_post(url, target_dir)
@@ -744,8 +760,9 @@ def download_post(url: str, target_dir: Path) -> list[Path]:
 
 def download_image(platform: Platform, url: str, output_path: Path) -> Path:
     """Save a Pinterest photo pin's full-size original as a JPEG at `output_path`."""
-    info = _read_metadata(platform, url)
-    image = _largest_image(info)
+    target = validate_url(platform, url)
+    image = _largest_image(_read_metadata(platform, target))
     if image is None:
         raise ValidationError(f"That {platform.label} pin has no photo to save.")
-    return _fetch_image(image["url"], output_path, platform)
+    with _forget_on_failure(_post_key(platform.key, target)):
+        return _fetch_image(image["url"], output_path, platform)

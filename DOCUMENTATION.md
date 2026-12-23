@@ -781,7 +781,7 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_social_video.py` | 110 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
+| `test_social_video.py` | 113 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
 | `test_image_processors.py` | 46 | the ten image processors |
 | `test_media_processors.py` | 45 | the ten video processors |
 | `test_image_api.py` | 31 | image endpoints |

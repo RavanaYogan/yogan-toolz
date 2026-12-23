@@ -90,29 +90,38 @@ export async function downloadDirect(
 ): Promise<Blob[]> {
   // Instagram's servers refuse a request that names another site as the page it came from.
   const init: RequestInit = { referrerPolicy: "no-referrer" };
-  const addresses = urls.map((url) => {
-    const address = new URL(url);
-    address.hostname = INSTAGRAM_HOST;
-    return address.href;
-  });
   const done = urls.map(() => 0);
   const failure = new AbortController();
+  const signals = [signal, failure.signal];
+
+  function fetchFile(address: string, index: number): Promise<Blob> {
+    done[index] = 0;
+    return request(address, init, signals, async (response, stillAlive) => {
+      const total = Number(response.headers.get("Content-Length"));
+      if (!response.ok || !total) throw new Error(`Status ${response.status}`);
+      const count = (bytes: number) => {
+        done[index] += bytes / total;
+        const share = done.reduce((sum, part) => sum + part, 0) / urls.length;
+        onProgress(Math.min(Math.floor(share * 100), 99));
+      };
+      const file = await readBytes(response, total, count, stillAlive);
+      return file.slice(0, file.size, response.headers.get("Content-Type") ?? "");
+    });
+  }
+
+  async function fetchFromEither(url: string, index: number): Promise<Blob> {
+    const address = new URL(url);
+    address.hostname = INSTAGRAM_HOST;
+    try {
+      return await fetchFile(address.href, index);
+    } catch (error) {
+      if (signals.some((stop) => stop.aborted)) throw error;
+      return fetchFile(url, index);
+    }
+  }
+
   try {
-    return await Promise.all(
-      addresses.map((address, index) =>
-        request(address, init, [signal, failure.signal], async (response, stillAlive) => {
-          const total = Number(response.headers.get("Content-Length"));
-          if (!response.ok || !total) throw new Error(`Status ${response.status}`);
-          const count = (bytes: number) => {
-            done[index] += bytes / total;
-            const share = done.reduce((sum, part) => sum + part, 0) / urls.length;
-            onProgress(Math.min(Math.floor(share * 100), 99));
-          };
-          const file = await readBytes(response, total, count, stillAlive);
-          return file.slice(0, file.size, response.headers.get("Content-Type") ?? "");
-        }),
-      ),
-    );
+    return await Promise.all(urls.map(fetchFromEither));
   } catch (error) {
     // The caller now fetches the whole post another way, so the other files must stop.
     failure.abort();

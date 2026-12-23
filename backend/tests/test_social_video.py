@@ -349,14 +349,38 @@ def test_a_post_is_looked_up_once_for_its_preview_and_its_download(client, fake_
     assert fake_ydl.lookups == 1
 
 
-def test_an_empty_answer_is_not_kept(fake_ydl):
+@pytest.mark.parametrize("missing", [None, {"id": "b", "formats": []}])
+def test_a_post_with_an_empty_slide_is_not_kept(fake_ydl, missing):
     link = "https://www.instagram.com/p/abc/"
-    fake_ydl.info = {"id": "abc", "title": "Beach day", "formats": []}
-    with pytest.raises(ValidationError):
-        social_video_service.probe_post(link)
-
-    fake_ydl.info |= {"thumbnails": [{"url": f"{CDN}/a.jpg"}]}
+    photo = {"id": "a", "formats": [], "thumbnails": [{"url": f"{CDN}/a.jpg"}]}
+    fake_ydl.info = {"_type": "playlist", "id": "abc", "title": "Beach day", "entries": [photo, missing]}
     assert len(social_video_service.probe_post(link).items) == 1
+
+    fake_ydl.info = fake_ydl.info | {"entries": [photo, photo]}
+    assert len(social_video_service.probe_post(link).items) == 2
+
+
+@pytest.mark.parametrize(
+    "save, link",
+    [
+        (lambda link, folder: social_video_service.download_post(link, folder), "https://www.instagram.com/p/abc/"),
+        (
+            lambda link, folder: social_video_service.download_image(PINTEREST, link, folder / "a.jpg"),
+            "https://www.pinterest.com/pin/1/",
+        ),
+    ],
+)
+def test_a_photo_that_fails_is_looked_up_again_next_time(fake_ydl, monkeypatch, tmp_path, save, link):
+    def refuse(url, output_path, platform=INSTAGRAM):
+        raise ValidationError("A photo in that post could not be fetched.")
+
+    fake_ydl.info = {"id": "a", "title": "Beach day", "formats": [], "thumbnails": [{"url": f"{CDN}/a.jpg"}]}
+    monkeypatch.setattr(social_video_service, "_fetch_image", refuse)
+    for _ in range(2):
+        with pytest.raises(ValidationError):
+            save(link, tmp_path)
+
+    assert fake_ydl.lookups == 2
 
 
 def test_one_failed_download_does_not_cost_the_others_their_details(tmp_path, fake_ydl):
