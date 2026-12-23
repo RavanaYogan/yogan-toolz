@@ -78,7 +78,7 @@ export function saveFile(url: string, filename?: string) {
 }
 
 /** Downloads files from another site's servers, which must allow it. Rejects when one does not work. */
-export function downloadDirect(
+export async function downloadDirect(
   urls: string[],
   onProgress: (percent: number) => void,
   signal: AbortSignal,
@@ -86,21 +86,28 @@ export function downloadDirect(
   // Instagram's servers refuse a request that names another site as the page it came from.
   const init: RequestInit = { referrerPolicy: "no-referrer" };
   const done = urls.map(() => 0);
-  return Promise.all(
-    urls.map((url, index) =>
-      request(url, init, [signal], async (response, stillAlive) => {
-        const total = Number(response.headers.get("Content-Length"));
-        if (!response.ok || !total) throw new Error(`Status ${response.status}`);
-        const count = (bytes: number) => {
-          done[index] += bytes / total;
-          const share = done.reduce((sum, part) => sum + part, 0) / urls.length;
-          onProgress(Math.min(Math.floor(share * 100), 99));
-        };
-        const file = await readBytes(response, total, count, stillAlive);
-        return file.slice(0, file.size, response.headers.get("Content-Type") ?? "");
-      }),
-    ),
-  );
+  const failure = new AbortController();
+  try {
+    return await Promise.all(
+      urls.map((url, index) =>
+        request(url, init, [signal, failure.signal], async (response, stillAlive) => {
+          const total = Number(response.headers.get("Content-Length"));
+          if (!response.ok || !total) throw new Error(`Status ${response.status}`);
+          const count = (bytes: number) => {
+            done[index] += bytes / total;
+            const share = done.reduce((sum, part) => sum + part, 0) / urls.length;
+            onProgress(Math.min(Math.floor(share * 100), 99));
+          };
+          const file = await readBytes(response, total, count, stillAlive);
+          return file.slice(0, file.size, response.headers.get("Content-Type") ?? "");
+        }),
+      ),
+    );
+  } catch (error) {
+    // The caller now fetches the whole post another way, so the other files must stop.
+    failure.abort();
+    throw error;
+  }
 }
 
 /**

@@ -393,8 +393,11 @@ def _preview(url: str | None, direct_urls: list[str]) -> str | None:
     return _fetch_thumbnail(url)
 
 
-def probe(platform: Platform, url: str) -> MediaInfo:
-    """Read a post's details: its best video, or for a Pinterest photo pin, the photo."""
+def probe(platform: Platform, url: str, *, for_preview: bool = True) -> MediaInfo:
+    """Read a post's details: its best video, or for a Pinterest photo pin, the photo.
+
+    A download passes `for_preview=False` to skip the picture and the size, which take more requests.
+    """
     info = _first_entry(_read_metadata(platform, url))
 
     formats = info.get("formats") or ([info] if info.get("url") else [])
@@ -411,13 +414,13 @@ def probe(platform: Platform, url: str) -> MediaInfo:
             title=str(info.get("title") or info.get("description") or "pinterest-photo")[:200],
             uploader=str(info.get("uploader") or info.get("channel") or ""),
             duration=0,
-            thumbnail=_fetch_thumbnail(image["url"]),
+            thumbnail=_fetch_thumbnail(image["url"] if for_preview else None),
             height=int(image.get("height") or 0),
             kind="image",
             width=int(image.get("width") or 0),
             size_bytes=(
                 _size_and_length([image["url"]])[0]
-                if _on_hosts(image["url"], PINTEREST_IMAGE_CDN_SUFFIXES)
+                if for_preview and _on_hosts(image["url"], PINTEREST_IMAGE_CDN_SUFFIXES)
                 else None
             ),
         )
@@ -425,12 +428,12 @@ def probe(platform: Platform, url: str) -> MediaInfo:
     suffixes = IMAGE_CDN_SUFFIXES if platform is INSTAGRAM else PINTEREST_IMAGE_CDN_SUFFIXES
     finished = _finished_video(info, suffixes)
     direct_urls = [finished] if finished and platform is INSTAGRAM else []
-    size_bytes, seconds = _size_and_length([finished] if finished else [])
+    size_bytes, seconds = _size_and_length([finished] if finished and for_preview else [])
     return MediaInfo(
         title=str(info.get("title") or info.get("description") or platform.fallback_title)[:200],
         uploader=str(info.get("uploader") or info.get("channel") or ""),
         duration=int(info.get("duration") or 0) or seconds,
-        thumbnail=_preview(info.get("thumbnail"), direct_urls),
+        thumbnail=_preview(info.get("thumbnail") if for_preview else None, direct_urls),
         direct_urls=direct_urls,
         size_bytes=size_bytes,
         height=max((int(entry.get("height") or 0) for entry in video_formats), default=0),
@@ -611,12 +614,16 @@ def _slide_url(entry: dict, item: PostItem) -> str | None:
     if item.kind == "video":
         return _finished_video(entry, IMAGE_CDN_SUFFIXES)
     url = _largest_image(entry)["url"]
-    is_jpeg = urlparse(url).path.lower().endswith((".jpg", ".jpeg"))
+    parsed = urlparse(url)
+    # "dst-webp" in the query makes the server send WebP under a .jpg name.
+    is_jpeg = parsed.path.lower().endswith((".jpg", ".jpeg")) and (
+        "dst-" not in parsed.query or "dst-jpg" in parsed.query
+    )
     return url if is_jpeg and _on_hosts(url, IMAGE_CDN_SUFFIXES) else None
 
 
-def probe_post(url: str) -> PostInfo:
-    """Read a post's details and list the photos and videos in it."""
+def probe_post(url: str, *, for_preview: bool = True) -> PostInfo:
+    """Read a post's details and list the photos and videos in it. `for_preview` as in `probe`."""
     info = _extract_post(url, None)
     slides = _post_items(info)
     items = [item for _, _, item in slides]
@@ -630,11 +637,11 @@ def probe_post(url: str) -> PostInfo:
     direct_urls = [_slide_url(entry, item) for _, entry, item in slides]
     if not all(direct_urls):
         direct_urls = []
-    size_bytes, seconds = _size_and_length(direct_urls)
+    size_bytes, seconds = _size_and_length(direct_urls if for_preview else [])
     return PostInfo(
         title=_first_line(info.get("description")) or str(info.get("title") or INSTAGRAM.fallback_title),
         uploader=str(info.get("channel") or info.get("uploader") or ""),
-        thumbnail=_preview(cover["url"] if cover else None, direct_urls),
+        thumbnail=_preview(cover["url"] if cover and for_preview else None, direct_urls),
         items=items,
         direct_urls=direct_urls,
         size_bytes=size_bytes,

@@ -511,7 +511,8 @@ path. So:
   the hosted API's slow tunnel, and Instagram sees the visitor's IP address. When
   it does not work, for example behind a privacy blocker, the page asks the
   download endpoint as before. Pinterest's servers do not allow it, so pins always
-  go through the API.
+  go through the API. A finished video can have fewer pixels than the largest
+  rendition the API would pick for a post, which is the price of the speed.
 - **One lookup per post.** Details read for the preview are kept in memory for
   `METADATA_KEPT_SECONDS` and reused by the download, which saves seconds and
   gives Instagram fewer reasons to block the address.
@@ -777,7 +778,7 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_social_video.py` | 99 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
+| `test_social_video.py` | 104 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
 | `test_image_processors.py` | 46 | the ten image processors |
 | `test_media_processors.py` | 45 | the ten video processors |
 | `test_image_api.py` | 31 | image endpoints |

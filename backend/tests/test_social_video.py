@@ -476,6 +476,34 @@ def test_download_endpoints_name_the_file_after_the_post(
     assert body["details"]["Resolution"] == "360x640"
 
 
+@pytest.mark.parametrize(
+    "path, url",
+    [
+        ("pinterest", "https://www.pinterest.com/pin/1/"),
+        ("instagram-reels", "https://www.instagram.com/reel/a/"),
+        ("instagram-post", "https://www.instagram.com/p/a/"),
+    ],
+)
+def test_only_the_preview_asks_for_the_picture_and_the_size(client, fake_ydl, monkeypatch, path, url):
+    host = "https://v1.pinimg.com" if path == "pinterest" else CDN
+    fake_ydl.info |= {
+        "thumbnail": "https://elsewhere.test/cover.jpg",
+        "formats": [{"format_id": "1", "url": f"{host}/1.mp4", "protocol": "https", "height": 9}],
+    }
+    asked = []
+    monkeypatch.setattr(social_video_service, "_peek", lambda url: asked.append("size") or (1000, 38))
+    monkeypatch.setattr(
+        social_video_service, "_fetch_thumbnail", lambda url: asked.append("picture") if url else None
+    )
+
+    client.post(f"/api/v1/tools/{path}-info", json={"url": url})
+    assert "size" in asked
+
+    asked.clear()
+    client.post(f"/api/v1/tools/{path}-download", json={"url": url})
+    assert asked == []
+
+
 def _served(name, **overrides):
     """A format as yt-dlp lists it for Instagram's servers."""
     return {"format_id": name, "url": f"{CDN}/{name}.mp4", "protocol": "https"} | overrides
@@ -760,13 +788,24 @@ def test_a_post_is_offered_straight_from_instagram(fake_ydl):
     assert info.size_bytes == 2000
 
 
-def test_a_photo_that_needs_converting_goes_through_the_server(fake_ydl):
+@pytest.mark.parametrize(
+    "name, is_direct",
+    [
+        ("b.jpg?stp=dst-jpg_e35", True),
+        ("b.jpg?stp=dst-webp_e35", False),
+        ("b.webp", False),
+    ],
+)
+def test_a_photo_that_needs_converting_goes_through_the_server(fake_ydl, name, is_direct):
     fake_ydl.info = _carousel()
+    photo = f"{CDN}/{name}"
     fake_ydl.info["entries"] = [
-        {"id": "b", "formats": [], "thumbnails": [{"url": f"{CDN}/b.webp", "width": 9, "height": 9}]}
+        {"id": "b", "formats": [], "thumbnails": [{"url": photo, "width": 9, "height": 9}]}
     ]
 
-    assert social_video_service.probe_post("https://www.instagram.com/p/abc/").direct_urls == []
+    info = social_video_service.probe_post("https://www.instagram.com/p/abc/")
+
+    assert info.direct_urls == ([photo] if is_direct else [])
 
 
 def test_post_download_endpoint_zips_a_carousel(client, fake_ydl, make_video, monkeypatch):

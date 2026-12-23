@@ -60,7 +60,8 @@ function summary(info: Info): string {
   return [info.uploader, info.kind].filter(Boolean).join(" · ");
 }
 
-type Saved = { url: string; filename: string; seconds: number };
+/** `seconds` is null when the browser downloads the file by itself, so its end is unknown. */
+type Saved = { url: string; filename: string; seconds: number | null };
 
 /** Paste a Pinterest or Instagram link, see the post, save what is in it. */
 export default function SocialDownload({ slug, title, description, platform, placeholder }: Props) {
@@ -157,11 +158,11 @@ export default function SocialDownload({ slug, title, description, platform, pla
     }
   }
 
-  /** The post made by the API. Null when the browser downloads it by itself, as from any link. */
+  /** The post made by the API: the file, or its address when the browser must download it by itself. */
   async function fetchFromApi(
     onProgress: (percent: number) => void,
     signal: AbortSignal,
-  ): Promise<{ file: Blob; filename: string } | null> {
+  ): Promise<{ file: Blob | string; filename: string } | null> {
     const made = await socialVideoDownload(slug, url.trim());
     if (signal.aborted) return null;
     const address = downloadUrl(made.result_id, made.download_token);
@@ -173,8 +174,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
         if (signal.aborted) return null;
       }
     }
-    saveFile(address);
-    return null;
+    return { file: address, filename: made.filename };
   }
 
   async function download() {
@@ -205,11 +205,15 @@ export default function SocialDownload({ slug, title, description, platform, pla
         : await fetchFromApi(onProgress, signal);
       if (signal.aborted) return;
       if (ready) {
-        const finished = {
-          url: URL.createObjectURL(ready.file),
-          filename: ready.filename,
-          seconds: Math.max(Math.round((Date.now() - started) / 1000), 1),
-        };
+        const { file, filename } = ready;
+        const finished =
+          typeof file === "string"
+            ? { url: file, filename, seconds: null }
+            : {
+                url: URL.createObjectURL(file),
+                filename,
+                seconds: Math.max(Math.round((Date.now() - started) / 1000), 1),
+              };
         setSaved(finished);
         saveFile(finished.url, finished.filename);
       }
@@ -337,7 +341,9 @@ export default function SocialDownload({ slug, title, description, platform, pla
             />
             {saved && (
               <p role="status" className="mt-3 text-center text-sm text-muted">
-                Saved to your downloads in {saved.seconds} s.
+                {saved.seconds === null
+                  ? "Your browser is downloading it now."
+                  : `Saved to your downloads in ${saved.seconds} s.`}
               </p>
             )}
           </div>

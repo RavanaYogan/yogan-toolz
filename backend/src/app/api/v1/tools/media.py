@@ -239,7 +239,7 @@ def _social_info(platform_key: str, url: str) -> SocialVideoInfoResponse:
 def _social_download(platform_key: str, url: str) -> ProcessResponse:
     _require_downloads()
     platform = social_video_service.PLATFORMS[platform_key]
-    info = social_video_service.probe(platform, url)
+    info = social_video_service.probe(platform, url, for_preview=False)
     return run_tool(
         social_video_download_processor,
         _social_filename(platform, info),
@@ -298,5 +298,5 @@ def instagram_post_info(request: SocialVideoInfoRequest) -> InstagramPostInfoRes
 @router.post("/instagram-post-download", response_model=ProcessResponse)
 def instagram_post_download(request: SocialVideoDownloadRequest) -> ProcessResponse:
     _require_downloads()
-    info = social_video_service.probe_post(request.url)
+    info = social_video_service.probe_post(request.url, for_preview=False)
     return run_tool(instagram_post_download_processor, _post_filename(info), url=request.url)
