@@ -508,7 +508,9 @@ path. So:
   finished files, as long as the request does not name the page it came from. So
   the lookup returns `direct_urls`, checked against `IMAGE_CDN_SUFFIXES`, and the
   browser saves the post itself, zipping a carousel on the device. That avoids
-  the hosted API's slow tunnel, and Instagram sees the visitor's IP address. When
+  the hosted API's slow tunnel, and Instagram sees the visitor's IP address. The
+  browser asks `scontent.cdninstagram.com` instead of the nearby server named in the
+  link, because those redirect a phone's video request in a way browsers block. When
   it does not work, for example behind a privacy blocker, the page asks the
   download endpoint as before. Pinterest's servers do not allow it, so pins always
   go through the API. A finished video can have fewer pixels than the largest

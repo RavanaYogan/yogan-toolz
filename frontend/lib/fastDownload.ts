@@ -15,6 +15,11 @@ const MAX_PIECES = 64;
 const ATTEMPTS = 4;
 /** A connection that delivers nothing for this long is given up. */
 const STALL_MS = 20_000;
+/**
+ * Serves every Instagram file. The nearby servers that Instagram's links name redirect
+ * a phone's video request to an address that browsers then block.
+ */
+const INSTAGRAM_HOST = "scontent.cdninstagram.com";
 
 export const canDownloadInPieces = BASES.length > 0;
 
@@ -77,7 +82,7 @@ export function saveFile(url: string, filename?: string) {
   link.click();
 }
 
-/** Downloads files from another site's servers, which must allow it. Rejects when one does not work. */
+/** Downloads files from Instagram's servers. Rejects when one does not work. */
 export async function downloadDirect(
   urls: string[],
   onProgress: (percent: number) => void,
@@ -85,12 +90,17 @@ export async function downloadDirect(
 ): Promise<Blob[]> {
   // Instagram's servers refuse a request that names another site as the page it came from.
   const init: RequestInit = { referrerPolicy: "no-referrer" };
+  const addresses = urls.map((url) => {
+    const address = new URL(url);
+    address.hostname = INSTAGRAM_HOST;
+    return address.href;
+  });
   const done = urls.map(() => 0);
   const failure = new AbortController();
   try {
     return await Promise.all(
-      urls.map((url, index) =>
-        request(url, init, [signal, failure.signal], async (response, stillAlive) => {
+      addresses.map((address, index) =>
+        request(address, init, [signal, failure.signal], async (response, stillAlive) => {
           const total = Number(response.headers.get("Content-Length"));
           if (!response.ok || !total) throw new Error(`Status ${response.status}`);
           const count = (bytes: number) => {
