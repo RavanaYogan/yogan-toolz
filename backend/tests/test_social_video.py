@@ -5,16 +5,20 @@ redirect is stubbed, so nothing here touches the network.
 """
 
 import base64
+import hmac
 import io
 import shutil
 import struct
 import urllib.request
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from pydantic import SecretStr
 
+from app.config import settings
 from app.main import app
 from app.processors.social_video_download import (
     instagram_post_download_processor,
@@ -633,6 +637,66 @@ def test_a_pin_video_has_a_size_but_goes_through_the_server(client, fake_ydl):
 
     assert body["direct_urls"] == []
     assert body["size_bytes"] == 1000
+
+
+@pytest.fixture
+def relay(monkeypatch):
+    monkeypatch.setattr(settings, "pinterest_relay_url", "https://relay.test/")
+    monkeypatch.setattr(settings, "pinterest_relay_secret", SecretStr("a-test-secret"))
+    monkeypatch.setattr(social_video_service.time, "time", lambda: 1_800_000_000.5)
+
+
+def _pin_info(client, fake_ydl, video_url):
+    fake_ydl.info |= {"formats": [{"url": video_url, "protocol": "https", "height": 1920, "width": 1080}]}
+    return client.post(
+        "/api/v1/tools/pinterest-info", json={"url": "https://www.pinterest.com/pin/1/"}
+    ).json()
+
+
+def test_a_pin_video_is_offered_through_the_relay(client, fake_ydl, relay):
+    body = _pin_info(client, fake_ydl, "https://v1.pinimg.com/videos/a.mp4")
+
+    link = urlparse(body["direct_urls"][0])
+    assert (link.scheme, link.netloc, link.path) == ("https", "relay.test", "/videos/a.mp4")
+    expected = hmac.new(b"a-test-secret", b"/videos/a.mp4:1800003600", "sha256").hexdigest()
+    assert parse_qs(link.query) == {"expires": ["1800003600"], "signature": [expected]}
+    assert "a-test-secret" not in str(body)
+
+
+@pytest.mark.parametrize("missing", ["pinterest_relay_url", "pinterest_relay_secret"])
+def test_without_a_complete_relay_a_pin_goes_through_the_server(client, fake_ydl, relay, monkeypatch, missing):
+    monkeypatch.setattr(settings, missing, None)
+
+    assert _pin_info(client, fake_ydl, "https://v1.pinimg.com/videos/a.mp4")["direct_urls"] == []
+
+
+def test_only_pinterests_video_server_goes_through_the_relay(client, fake_ydl, relay):
+    assert _pin_info(client, fake_ydl, "https://v9.pinimg.com/videos/a.mp4")["direct_urls"] == []
+
+
+@pytest.mark.parametrize("playlist_height, is_relayed", [(1280, True), (1920, True), (2160, False)])
+def test_the_relay_never_costs_a_pin_its_sharpest_version(client, fake_ydl, relay, playlist_height, is_relayed):
+    fake_ydl.info |= {
+        "formats": [
+            {"url": "https://v1.pinimg.com/a.m3u8", "protocol": "m3u8_native", "height": playlist_height},
+            {"url": "https://v1.pinimg.com/a.mp4", "protocol": "https", "height": 1920},
+        ]
+    }
+
+    body = client.post(
+        "/api/v1/tools/pinterest-info", json={"url": "https://www.pinterest.com/pin/1/"}
+    ).json()
+
+    assert bool(body["direct_urls"]) is is_relayed
+    assert body["height"] == max(playlist_height, 1920)
+
+
+def test_a_reel_does_not_use_the_relay(client, fake_ydl, relay):
+    fake_ydl.info |= {"formats": [_served("1", height=1280)]}
+
+    body = client.post("/api/v1/tools/instagram-reels-info", json={"url": REEL}).json()
+
+    assert body["direct_urls"] == [f"{CDN}/1.mp4"]
 
 
 def test_sizes_add_up_or_are_unknown(monkeypatch):

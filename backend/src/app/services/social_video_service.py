@@ -12,10 +12,12 @@ Instagram, joins its video and audio, and reports the resolution that came out.
 
 Instagram also serves finished files that any site may fetch. The lookup passes
 their addresses on, and the browser then saves the post without this server in
-between. Pinterest's servers do not allow that.
+between. Pinterest's servers do not allow that, so its videos can go through a
+relay instead: see cloudflare/pinterest-relay.js.
 """
 
 import base64
+import hmac
 import http.client
 import io
 import logging
@@ -33,6 +35,7 @@ from urllib.parse import urljoin, urlparse
 
 from PIL import Image, UnidentifiedImageError
 
+from app.config import settings
 from app.services.validation_service import ValidationError
 
 logger = logging.getLogger(__name__)
@@ -62,6 +65,10 @@ NETWORK_TIMEOUT_SECONDS = 30
 #: up the preview.
 PEEK_BYTES = 64 * 1024
 PEEK_TIMEOUT_SECONDS = 5
+
+#: The one server the relay asks, and how long a link to the relay works.
+RELAYED_HOST = "v1.pinimg.com"
+RELAY_LINK_SECONDS = 3600
 
 #: How many redirects a pin.it share link may take to reach a pin.
 MAX_SHORT_LINK_HOPS = 4
@@ -185,7 +192,8 @@ class MediaInfo:
     kind: str = "video"
     #: Width of the best rendition or of the photo. 0 when unknown.
     width: int = 0
-    #: The finished file on Instagram's servers, for the browser to fetch itself.
+    #: The finished file on Instagram's servers or the Pinterest relay, for the
+    #: browser to fetch itself.
     direct_urls: list[str] = field(default_factory=list)
     #: None when the platform does not say.
     size_bytes: int | None = None
@@ -389,6 +397,19 @@ def _finished_video(info: dict, suffixes: tuple[str, ...]) -> str | None:
     )
 
 
+def _relay_link(url: str) -> str | None:
+    """A signed link to a Pinterest video through the relay, or None when it cannot go there."""
+    base, secret = settings.pinterest_relay_url, settings.pinterest_relay_secret
+    parsed = urlparse(url)
+    if not base or not secret or parsed.hostname != RELAYED_HOST:
+        return None
+    expires = int(time.time()) + RELAY_LINK_SECONDS
+    signature = hmac.digest(
+        secret.get_secret_value().strip().encode(), f"{parsed.path}:{expires}".encode(), "sha256"
+    ).hex()
+    return f"{base.rstrip('/')}{parsed.path}?expires={expires}&signature={signature}"
+
+
 def _video_seconds(start: bytes) -> int:
     """An MP4's length from its movie header, or 0 when these first bytes do not hold it."""
     at = start.find(b"mvhd")
@@ -468,7 +489,14 @@ def probe(platform: Platform, url: str, *, for_preview: bool = True) -> MediaInf
 
     suffixes = IMAGE_CDN_SUFFIXES if platform is INSTAGRAM else PINTEREST_IMAGE_CDN_SUFFIXES
     finished = _finished_video(info, suffixes)
-    direct_urls = [finished] if finished and platform is INSTAGRAM else []
+    heights = {entry.get("url"): int(entry.get("height") or 0) for entry in video_formats}
+    best_height = max(heights.values())
+    if platform is INSTAGRAM:
+        direct = finished
+    else:
+        # A pin with a sharper HLS version is left to `download`, which can join it.
+        direct = _relay_link(finished) if finished and heights.get(finished, 0) >= best_height else None
+    direct_urls = [direct] if direct else []
     size_bytes, seconds = _size_and_length([finished] if finished and for_preview else [])
     return MediaInfo(
         title=str(info.get("title") or info.get("description") or platform.fallback_title)[:200],
@@ -477,7 +505,7 @@ def probe(platform: Platform, url: str, *, for_preview: bool = True) -> MediaInf
         thumbnail=_preview(info.get("thumbnail") if for_preview else None, direct_urls),
         direct_urls=direct_urls,
         size_bytes=size_bytes,
-        height=max((int(entry.get("height") or 0) for entry in video_formats), default=0),
+        height=best_height,
         width=max((int(entry.get("width") or 0) for entry in video_formats), default=0),
     )
 

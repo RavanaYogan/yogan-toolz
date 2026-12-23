@@ -139,7 +139,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
     }
   }
 
-  /** The post as one file, straight from Instagram's servers. Null when that does not work. */
+  /** The post as one file, without our server in between. Null when that does not work. */
   async function fetchDirect(
     post: Info,
     onProgress: (percent: number) => void,
@@ -350,7 +350,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
                 {saved.seconds === null
                   ? "Your browser is downloading it now."
                   : `Saved to your downloads in ${saved.seconds} s.`}
-                {saved.isBackup && " Instagram did not answer this device directly, so it came through our slower server."}
+                {saved.isBackup && " The fast way did not work on this device, so it came through our slower server."}
               </p>
             )}
           </div>

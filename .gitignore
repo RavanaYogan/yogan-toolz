@@ -27,3 +27,4 @@ workspace/
 *.swp
 .vscode/
 .idea/
+api.env

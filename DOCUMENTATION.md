@@ -512,9 +512,16 @@ path. So:
   browser asks `scontent.cdninstagram.com` instead of the nearby server named in the
   link, because those redirect a phone's video request in a way browsers block. When
   it does not work, for example behind a privacy blocker, the page asks the
-  download endpoint as before. Pinterest's servers do not allow it, so pins always
-  go through the API. A finished video can have fewer pixels than the largest
+  download endpoint as before. Pinterest's servers do not allow it: see the relay
+  below. A finished video can have fewer pixels than the largest
   rendition the API would pick for a post, which is the price of the speed.
+- **Pinterest through a relay.** With `YOGAN_PINTEREST_RELAY_URL` and
+  `YOGAN_PINTEREST_RELAY_SECRET` set, the lookup returns a link to a Cloudflare Worker
+  (`cloudflare/pinterest-relay.js`) that passes the video on. The API signs the path
+  and an expiry time with HMAC-SHA256, and the Worker only ever asks `v1.pinimg.com`.
+  Whoever has a link can use it for that one video until it expires. Photo pins, pins
+  with a sharper HLS version, and everything when the relay is off or fails go
+  through the API.
 - **One lookup per post.** Details are kept in memory for `METADATA_KEPT_SECONDS`
   and reused by the download and by everyone else who asks for the same post. The
   part of a share link that tells who shared it does not count. That saves seconds
@@ -550,6 +557,7 @@ file, for the size and length shown on the page.
 | `MAX_DOWNLOAD_BYTES` | 8 GB |
 | `NETWORK_TIMEOUT_SECONDS` | 30, per socket. No cap on total elapsed time |
 | `MAX_THUMBNAIL_BYTES` | 4 MB |
+| `RELAY_LINK_SECONDS` | 3600 |
 | `METADATA_KEPT_SECONDS` | 900, for at most 500 posts |
 
 **Legal position, stated plainly:** redistributing someone else's work
@@ -781,7 +789,7 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_social_video.py` | 113 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
+| `test_social_video.py` | 121 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
 | `test_image_processors.py` | 46 | the ten image processors |
 | `test_media_processors.py` | 45 | the ten video processors |
 | `test_image_api.py` | 31 | image endpoints |

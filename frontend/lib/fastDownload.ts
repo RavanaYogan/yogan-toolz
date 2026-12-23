@@ -82,7 +82,7 @@ export function saveFile(url: string, filename?: string) {
   link.click();
 }
 
-/** Downloads files from Instagram's servers. Rejects when one does not work. */
+/** Downloads files from Instagram's servers or the Pinterest relay. Rejects when one does not work. */
 export async function downloadDirect(
   urls: string[],
   onProgress: (percent: number) => void,
@@ -111,6 +111,7 @@ export async function downloadDirect(
 
   async function fetchFromEither(url: string, index: number): Promise<Blob> {
     const address = new URL(url);
+    if (!/\.(fbcdn\.net|cdninstagram\.com)$/.test(address.hostname)) return fetchFile(url, index);
     address.hostname = INSTAGRAM_HOST;
     try {
       return await fetchFile(address.href, index);

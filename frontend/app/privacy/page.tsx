@@ -81,6 +81,10 @@ export default function PrivacyPage() {
         {LARGE_VIDEOS && (
           <li>Cloudflare: holds videos over {MAX_UPLOAD_MB} MB while they are being uploaded.</li>
         )}
+        <li>
+          Cloudflare: passes Pinterest videos on from Pinterest to your browser, so it sees your
+          IP address. The videos are not kept there.
+        </li>
         <li>Vercel: hosting of this website.</li>
         <li>Google and GitHub: only if you choose to sign in with them.</li>
         <li>
