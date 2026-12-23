@@ -312,12 +312,63 @@ def test_old_details_are_read_again(fake_ydl, monkeypatch):
     assert fake_ydl.lookups == 2
 
 
-def test_kept_details_are_limited(fake_ydl, monkeypatch):
+def test_only_the_oldest_details_make_room(fake_ydl, monkeypatch):
     monkeypatch.setattr(social_video_service, "MAX_KEPT_METADATA", 3)
-    for number in range(10):
+    for number in range(5):
         social_video_service.probe(INSTAGRAM, f"https://www.instagram.com/reel/{number}/")
+    assert len(social_video_service._kept_metadata) == 3
 
-    assert len(social_video_service._kept_metadata) <= 3
+    fake_ydl.lookups = 0
+    for number in (2, 3, 4):
+        social_video_service.probe(INSTAGRAM, f"https://www.instagram.com/reel/{number}/")
+    assert fake_ydl.lookups == 0
+
+
+@pytest.mark.parametrize("shared", ["?igsh=abc", "?igsh=xyz&utm_source=ig", ""])
+def test_everyone_who_shares_a_reel_gets_the_same_lookup(fake_ydl, shared):
+    social_video_service.probe(INSTAGRAM, f"{REEL}?igsh=first")
+    social_video_service.probe(INSTAGRAM, f"{REEL.rstrip('/')}{shared}")
+    assert fake_ydl.lookups == 1
+
+    social_video_service.probe(INSTAGRAM, "https://www.instagram.com/reel/other/")
+    assert fake_ydl.lookups == 2
+
+
+def test_a_post_is_looked_up_once_for_its_preview_and_its_download(client, fake_ydl, tmp_path, monkeypatch):
+    fake_ydl.info = {"id": "abc", "title": "Beach day", "formats": [], "thumbnails": [{"url": f"{CDN}/a.jpg"}]}
+    monkeypatch.setattr(
+        social_video_service, "_fetch_image", lambda url, output_path: _jpeg(output_path)
+    )
+
+    client.post("/api/v1/tools/instagram-post-info", json={"url": "https://www.instagram.com/p/abc/?igsh=1"})
+    body = client.post(
+        "/api/v1/tools/instagram-post-download", json={"url": "https://www.instagram.com/p/abc/"}
+    ).json()
+
+    assert body["filename"] == "Beach_day.jpg"
+    assert fake_ydl.lookups == 1
+
+
+def test_an_empty_answer_is_not_kept(fake_ydl):
+    link = "https://www.instagram.com/p/abc/"
+    fake_ydl.info = {"id": "abc", "title": "Beach day", "formats": []}
+    with pytest.raises(ValidationError):
+        social_video_service.probe_post(link)
+
+    fake_ydl.info |= {"thumbnails": [{"url": f"{CDN}/a.jpg"}]}
+    assert len(social_video_service.probe_post(link).items) == 1
+
+
+def test_one_failed_download_does_not_cost_the_others_their_details(tmp_path, fake_ydl):
+    other = "https://www.instagram.com/reel/other/"
+    social_video_service.probe(INSTAGRAM, REEL)
+    social_video_service.probe(INSTAGRAM, other)
+    fake_ydl.raised = Exception("HTTP Error 403: Forbidden")
+    with pytest.raises(ValidationError):
+        social_video_service.download(INSTAGRAM, REEL, tmp_path)
+
+    social_video_service.probe(INSTAGRAM, other)
+    assert fake_ydl.lookups == 2
 
 
 def test_a_failed_download_reads_the_details_again_next_time(tmp_path, fake_ydl):

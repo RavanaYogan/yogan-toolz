@@ -21,6 +21,7 @@ import io
 import logging
 import re
 import struct
+import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -44,11 +45,13 @@ THUMBNAIL_MAX_PIXELS = 480
 #: A reel takes the rendition nearest to this: about 2.5 MB per 10 seconds, and hard
 #: to tell from the original. Below about 1000 fine detail visibly smears.
 REEL_KBPS = 2000
-#: Looked-up details are reused this long, so downloading a post that was just
-#: previewed does not ask the platform for them again.
-METADATA_KEPT_SECONDS = 300
-MAX_KEPT_METADATA = 50
-_kept_metadata: dict[str, tuple[float, dict]] = {}
+#: Looked-up details are reused this long, by everyone who asks for the same post.
+#: A lookup takes seconds, and too many of them get this address blocked.
+METADATA_KEPT_SECONDS = 900
+#: About 100 KB each. The oldest goes first.
+MAX_KEPT_METADATA = 500
+_kept_metadata: dict[tuple[str, str], tuple[float, dict]] = {}
+_kept_lock = threading.Lock()
 #: Per-socket read timeout, handed to yt-dlp and to every direct fetch. A
 #: stalled connection aborts after this; there is no cap on total elapsed time.
 NETWORK_TIMEOUT_SECONDS = 30
@@ -285,6 +288,35 @@ def _friendly_error(platform: Platform, exc: Exception) -> ValidationError:
     return ValidationError(f"The video could not be read from {platform.label}.")
 
 
+def _post_key(tool: str, target: str) -> tuple[str, str]:
+    """One key per post. Share links to it differ only in the query, which tells who shared it."""
+    parsed = urlparse(target)
+    return tool, f"{parsed.hostname}{parsed.path.rstrip('/')}"
+
+
+def _kept(key: tuple[str, str]) -> dict | None:
+    read_at, info = _kept_metadata.get(key, (0.0, None))
+    return info if time.monotonic() - read_at < METADATA_KEPT_SECONDS else None
+
+
+def _keep(key: tuple[str, str], info: dict) -> None:
+    """Keep what was read, unless it came back empty: the next try may get the post."""
+    slides = info.get("entries") or [info]
+    if not any(slide.get("formats") or _largest_image(slide) for slide in slides if slide):
+        return
+    with _kept_lock:
+        _kept_metadata.pop(key, None)
+        while len(_kept_metadata) >= MAX_KEPT_METADATA:
+            del _kept_metadata[next(iter(_kept_metadata))]
+        _kept_metadata[key] = (time.monotonic(), info)
+
+
+def _forget(key: tuple[str, str]) -> None:
+    """Drop a post whose media addresses may have expired, so the next try reads them again."""
+    with _kept_lock:
+        _kept_metadata.pop(key, None)
+
+
 def _read_metadata(platform: Platform, url: str) -> dict:
     """Read a post's metadata without downloading anything, or reuse a recent read.
 
@@ -294,8 +326,8 @@ def _read_metadata(platform: Platform, url: str) -> dict:
     import yt_dlp
 
     target = validate_url(platform, url)
-    read_at, info = _kept_metadata.get(target, (0.0, None))
-    if info is not None and time.monotonic() - read_at < METADATA_KEPT_SECONDS:
+    key = _post_key(platform.key, target)
+    if (info := _kept(key)) is not None:
         return info
 
     options = _options(platform) | {"skip_download": True}
@@ -316,9 +348,7 @@ def _read_metadata(platform: Platform, url: str) -> dict:
         )
         raise _friendly_error(platform, exc) from exc
 
-    if len(_kept_metadata) >= MAX_KEPT_METADATA:
-        _kept_metadata.clear()
-    _kept_metadata[target] = (time.monotonic(), info)
+    _keep(key, info)
     return info
 
 
@@ -450,7 +480,8 @@ def download(platform: Platform, url: str, target_dir: Path) -> Path:
     """Fetch the best rendition of `url`, or a smaller one of a reel, and return the file."""
     import yt_dlp
 
-    info = _first_entry(_read_metadata(platform, url))
+    target = validate_url(platform, url)
+    info = _first_entry(_read_metadata(platform, target))
     options = _options(platform) | {
         "format": "bestvideo*+bestaudio/best",
         "merge_output_format": "mp4",
@@ -467,8 +498,7 @@ def download(platform: Platform, url: str, target_dir: Path) -> Path:
             # A copy, because yt-dlp writes its choices into what it is given.
             ydl.process_ie_result(ydl.sanitize_info(info), download=True)
     except Exception as exc:
-        # The kept media addresses may have expired, so the next try reads them again.
-        _kept_metadata.clear()
+        _forget(_post_key(platform.key, target))
         logger.warning(
             "Social video download failed",
             extra={
@@ -565,7 +595,7 @@ def _skip_photo_slides(info: dict, *, incomplete: bool = False) -> str | None:
 
 
 def _extract_post(url: str, target_dir: Path | None) -> dict:
-    """Read a post, or download its videos when `target_dir` is given.
+    """Read a post, or reuse a recent read, or download its videos when `target_dir` is given.
 
     Photo slides have no formats. Reading, `ignore_no_formats_error` keeps them
     in the metadata with their image URLs. Downloading, yt-dlp forces that
@@ -575,6 +605,9 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
     import yt_dlp
 
     target = validate_url(INSTAGRAM, url)
+    key = _post_key("instagram-post", target)
+    if target_dir is None and (info := _kept(key)) is not None:
+        return info
     options = _options(INSTAGRAM) | {"ignore_no_formats_error": True}
     if target_dir is None:
         options |= {"skip_download": True}
@@ -591,8 +624,9 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            return ydl.extract_info(target, download=target_dir is not None)
+            info = ydl.extract_info(target, download=target_dir is not None)
     except Exception as exc:
+        _forget(key)
         logger.warning(
             "Instagram post lookup failed",
             extra={
@@ -602,6 +636,10 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
             },
         )
         raise _friendly_error(INSTAGRAM, exc) from exc
+
+    if target_dir is None:
+        _keep(key, info)
+    return info
 
 
 def _first_line(caption: str | None) -> str:
