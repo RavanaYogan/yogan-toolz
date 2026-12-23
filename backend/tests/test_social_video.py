@@ -10,7 +10,6 @@ import io
 import shutil
 import struct
 import threading
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -67,6 +66,9 @@ class FakeYDL:
 
     def __exit__(self, *exc):
         return False
+
+    def urlopen(self, request):
+        raise AssertionError("The stand-in never opens an address.")
 
     def extract_info(self, url, download=False):
         if type(self).raised:
@@ -465,7 +467,7 @@ def test_previews_are_scaled_down(monkeypatch):
     buffer = io.BytesIO()
     Image.effect_noise((1080, 1920), 60).save(buffer, "PNG")
     monkeypatch.setattr(
-        urllib.request, "urlopen", lambda request, timeout: FakeImageResponse(buffer.getvalue())
+        social_video_service, "_open_checked", lambda request, timeout: FakeImageResponse(buffer.getvalue())
     )
 
     preview = social_video_service._fetch_thumbnail(f"{CDN}/cover.png")
@@ -478,7 +480,7 @@ def test_previews_are_scaled_down(monkeypatch):
 
 def test_a_preview_that_is_not_an_image_is_left_out(monkeypatch):
     monkeypatch.setattr(
-        urllib.request, "urlopen", lambda request, timeout: FakeImageResponse(b"<html>login</html>")
+        social_video_service, "_open_checked", lambda request, timeout: FakeImageResponse(b"<html>login</html>")
     )
 
     assert social_video_service._fetch_thumbnail(f"{CDN}/cover.jpg") is None

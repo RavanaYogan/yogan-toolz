@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 SIGN_IN_REQUIRED = "Sign in to use this tool."
 NOT_INVITED = "This account does not have access yet. Ask the site owner for an invite."
+EMAIL_UNCONFIRMED = "Confirm your email address first, with the link in the email you were sent."
 TOO_MANY_REQUESTS = "Too many requests. Wait a minute and try again."
 RATE_WINDOW_SECONDS = 60
 
@@ -55,6 +56,14 @@ def _issuer() -> str:
 
 class AccessDenied(Exception):
     """A valid sign-in whose email is not on the invite list."""
+
+    detail = NOT_INVITED
+
+
+class EmailUnconfirmed(AccessDenied):
+    """A valid sign-in whose email Supabase marks as not verified."""
+
+    detail = EMAIL_UNCONFIRMED
 
 
 class SeatExpired(Exception):
@@ -198,8 +207,8 @@ def session_expiry(request: Request) -> int | None:
 def verify_access_token(token: str) -> str:
     """Return the user id in a Supabase access token.
 
-    Raises jwt.PyJWTError for a bad token, AccessDenied for an uninvited email and
-    SeatExpired when an open-seat sign-in has run out.
+    Raises jwt.PyJWTError for a bad token, AccessDenied for an uninvited or unconfirmed
+    email and SeatExpired when an open-seat sign-in has run out.
     """
     if settings.supabase_jwt_secret:
         key = settings.supabase_jwt_secret
@@ -221,6 +230,10 @@ def verify_access_token(token: str) -> str:
         options={"require": ["exp", "sub"]},
     )
     email = claims.get("email")
+    # What protects the invite list is Supabase's "Confirm email" setting. With it off,
+    # Supabase marks every address as verified, and this check finds nothing.
+    if (claims.get("user_metadata") or {}).get("email_verified") is False:
+        raise EmailUnconfirmed(claims["sub"])
     if not email_allowed(email) and not seat_registry.admit(
         claims["sub"], email, _signed_in_at(claims)
     ):
@@ -253,10 +266,24 @@ class RateLimiter:
     def __init__(self):
         self._lock = threading.Lock()
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._cleaned_at = 0.0
+
+    def _drop_idle(self, now: float) -> None:
+        """Forget users with no request in the last window, once per window."""
+        if now - self._cleaned_at < RATE_WINDOW_SECONDS:
+            return
+        self._cleaned_at = now
+        for owner in [
+            owner
+            for owner, hits in self._hits.items()
+            if not hits or hits[-1] <= now - RATE_WINDOW_SECONDS
+        ]:
+            del self._hits[owner]
 
     def allow(self, owner: str, limit: int) -> bool:
         now = time.monotonic()
         with self._lock:
+            self._drop_idle(now)
             hits = self._hits[owner]
             while hits and hits[0] <= now - RATE_WINDOW_SECONDS:
                 hits.popleft()
@@ -273,12 +300,8 @@ class RateLimiter:
 rate_limiter = RateLimiter()
 
 
-async def require_user(request: Request) -> None:
-    """Router dependency: in hosted mode, insist on a signed-in, unthrottled user."""
-    if not settings.auth_required:
-        current_owner.set(None)
-        return
-
+async def authenticate(request: Request) -> str:
+    """The signed-in user's id. Raises HTTPException when there is none, or for too many requests."""
     # JWKS lookups can hit the network on a key refresh; keep them off the loop.
     try:
         owner = await asyncio.to_thread(bearer_owner, request)
@@ -287,7 +310,7 @@ async def require_user(request: Request) -> None:
             "Uninvited account refused",
             extra={"event": "auth.not_invited", "owner": str(denied)},
         )
-        raise HTTPException(status_code=403, detail=NOT_INVITED) from denied
+        raise HTTPException(status_code=403, detail=denied.detail) from denied
     except SeatExpired as expired:
         logger.info(
             "Open-seat sign-in ended",
@@ -309,7 +332,18 @@ async def require_user(request: Request) -> None:
             "Rate limit hit", extra={"event": "auth.rate_limited", "owner": owner}
         )
         raise HTTPException(status_code=429, detail=TOO_MANY_REQUESTS)
-    current_owner.set(owner)
+    return owner
+
+
+async def require_user(request: Request) -> None:
+    """Router dependency: in hosted mode, insist on a signed-in, unthrottled user.
+
+    RequestGuard has already checked a request that carries a body.
+    """
+    if not settings.auth_required:
+        current_owner.set(None)
+        return
+    current_owner.set(getattr(request.state, "owner", None) or await authenticate(request))
 
 
 def _download_secret() -> bytes:

@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str | None = None
     #: Requests per user per minute in hosted mode. Downloads do not count.
     rate_limit_per_minute: int = 60
+    #: Tool runs at once, for everyone and for one signed-in user. The rest wait their turn.
+    max_parallel_jobs: int = Field(default=4, ge=1)
+    max_parallel_jobs_per_user: int = Field(default=2, ge=1)
     #: The Pinterest and Instagram downloaders are the only networked tools.
     #: One flag turns them all off. YOGAN_ENABLE_YOUTUBE is still read so
     #: existing deployments keep their setting.

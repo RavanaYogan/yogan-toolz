@@ -33,8 +33,10 @@ from app.services.large_upload_service import (
     StorageUnavailable,
     large_upload_service,
 )
+from app.services.request_guard import RequestGuard
 from app.services.share_service import share_service
 from app.services.validation_service import OutputValidationError, ValidationError
+from app.services.work_slots import work_slot
 from app.services.workspace_service import workspace_service
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,8 @@ app = FastAPI(
     openapi_url=None if settings.auth_required else "/openapi.json",
 )
 
+# Added before CORS, which then wraps it, so a browser can read why it was refused.
+app.add_middleware(RequestGuard)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -147,9 +151,13 @@ for router in (
     session.router,
     shares.router,
 ):
-    app.include_router(router, prefix="/api/v1", dependencies=[Depends(require_user)])
+    app.include_router(
+        router,
+        prefix="/api/v1",
+        dependencies=[Depends(require_user), Depends(work_slot, scope="function")],
+    )
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok"}

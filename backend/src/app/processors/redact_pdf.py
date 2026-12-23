@@ -12,6 +12,7 @@ origin) and from every match of the words or phrases they typed.
 
 import io
 import logging
+import math
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +22,8 @@ from PIL import ImageDraw
 from pypdf import PdfReader, PdfWriter
 
 from app.processors.base import Outcome, PDFProcessor
-from app.processors.pdf_to_image import _PDFIUM_LOCK
+from app.processors.pdf_to_image import _PDFIUM_LOCK, MAX_SIDE_PIXELS, check_page_pixels
+from app.services.image_service import MAX_OUTPUT_PIXELS
 from app.services.overlay_service import open_readable
 from app.services.validation_service import ValidationError
 
@@ -34,6 +36,8 @@ MAX_TERMS = 50
 MAX_TERM_LENGTH = 200
 #: Redacted pages are rendered, so a huge selection would take minutes.
 MAX_REDACTED_PAGES = 300
+#: All rendered pages stay in memory until the end: 300 A4 pages fit. More get a lower resolution.
+MAX_TOTAL_PIXELS = 1_200_000_000
 #: Extra margin around every area, as a share of the page, so no anti-aliased
 #: edge of a glyph survives.
 PADDING = 0.002
@@ -76,7 +80,8 @@ def _to_seen(
 
 def find_terms(page: pdfium.PdfPage, terms: list[str], match_case: bool) -> list[tuple]:
     """Every match of every term on the page, as seen-page fraction rectangles."""
-    cropbox = page.get_cropbox()
+    # The box that is rendered. Only this one is also right when a page inherits its size.
+    cropbox = page.get_bbox()
     rotation = page.get_rotation() % 360
     textpage = page.get_textpage()
     areas = []
@@ -93,9 +98,19 @@ def find_terms(page: pdfium.PdfPage, terms: list[str], match_case: bool) -> list
     return areas
 
 
-def _render_redacted(page: pdfium.PdfPage, areas: list[tuple]) -> bytes:
+def _fitting_dpi(page: pdfium.PdfPage, max_pixels: int) -> int:
+    """RENDER_DPI, or less for a page so large that it would not fit the limit, such as a poster or a photo."""
+    width, height = page.get_size()
+    largest_dpi = 72 * min(
+        math.sqrt(max_pixels / (width * height)), MAX_SIDE_PIXELS / max(width, height)
+    )
+    # Half a step below the limit leaves room for sides that are rounded up.
+    return min(RENDER_DPI, max(1, int(largest_dpi - 0.5)))
+
+
+def _render_redacted(page: pdfium.PdfPage, areas: list[tuple], dpi: int) -> bytes:
     """Render a page, fill the areas black, and return it as a one-page PDF."""
-    bitmap = page.render(scale=RENDER_DPI / 72)
+    bitmap = page.render(scale=dpi / 72)
     image = bitmap.to_pil().convert("RGB")
     bitmap.close()
     draw = ImageDraw.Draw(image)
@@ -110,7 +125,7 @@ def _render_redacted(page: pdfium.PdfPage, areas: list[tuple]) -> bytes:
             fill="black",
         )
     buffer = io.BytesIO()
-    image.save(buffer, "PDF", resolution=float(RENDER_DPI), quality=JPEG_QUALITY)
+    image.save(buffer, "PDF", resolution=float(dpi), quality=JPEG_QUALITY)
     image.close()
     return buffer.getvalue()
 
@@ -173,13 +188,14 @@ class RedactPDFProcessor(PDFProcessor):
             if len(redacted_indices) > MAX_REDACTED_PAGES:
                 raise ValidationError(f"Redact PDF can redact at most {MAX_REDACTED_PAGES} pages.")
 
+            page_dpi = self._choose_dpi(document, redacted_indices)
             replacements = {}
             for index in redacted_indices:
                 # The lock is taken per page so a long run never blocks other PDFium work.
                 with _PDFIUM_LOCK:
                     page = document[index]
                     try:
-                        replacements[index] = _render_redacted(page, areas[index])
+                        replacements[index] = _render_redacted(page, areas[index], page_dpi[index])
                     finally:
                         page.close()
         finally:
@@ -211,6 +227,26 @@ class RedactPDFProcessor(PDFProcessor):
         if terms:
             details["Word matches"] = match_count
         return Outcome(expected_pages=page_count, details=details)
+
+    def _choose_dpi(self, document: pdfium.PdfDocument, indices: list[int]) -> dict[int, int]:
+        """The DPI to render each page at, lowered until all of them together fit the limit."""
+        fair_share = min(MAX_OUTPUT_PIXELS, MAX_TOTAL_PIXELS // len(indices))
+        for max_pixels in (MAX_OUTPUT_PIXELS, fair_share):
+            page_dpi = {}
+            total_pixels = 0
+            for index in indices:
+                with _PDFIUM_LOCK:
+                    page = document[index]
+                    try:
+                        page_dpi[index] = _fitting_dpi(page, max_pixels)
+                        total_pixels += check_page_pixels(page, index + 1, page_dpi[index])
+                    finally:
+                        page.close()
+            if total_pixels <= MAX_TOTAL_PIXELS:
+                return page_dpi
+        raise ValidationError(
+            "These pages are too large to redact in one run. Redact fewer pages at a time."
+        )
 
 
 redact_pdf_processor = RedactPDFProcessor()
