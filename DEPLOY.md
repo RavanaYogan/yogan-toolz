@@ -94,6 +94,25 @@ The local stack (`docker compose`, ports 8000 and 3000, volume `yogan-data`) and
 hosted container (port 8010, volume `yogan-toolz-hosted-data`) share nothing, so
 either can be rebuilt or stopped without touching the other.
 
+### Faster downloads (two more Funnel ports)
+
+Funnel slows every connection, not the total. From India it goes through Paris, and one
+connection got 16 KB/s where 16 at once got 486 KB/s. So the site can fetch a result in
+pieces over many connections. That needs HTTP/1.1, because over HTTP/2 (port 443) a
+browser puts all pieces into one connection.
+
+1. On the PC, open the two other ports Funnel allows. Port 443 stays as it is:
+
+   ```
+   tailscale funnel --bg --tls-terminated-tcp=8443 tcp://127.0.0.1:8010
+   tailscale funnel --bg --tls-terminated-tcp=10000 tcp://127.0.0.1:8010
+   ```
+
+2. Set `NEXT_PUBLIC_DOWNLOAD_BASES=<api>:8443,<api>:10000` on Vercel and redeploy the site.
+
+Without the setting, or when a port does not answer, downloads use the normal link.
+To close a port again: `tailscale funnel --tls-terminated-tcp=8443 off`.
+
 ### Large videos (Cloudflare R2, optional)
 
 Videos over 100 MB skip the Funnel: the browser sends them to an R2 bucket in 16 MB
@@ -182,6 +201,7 @@ With this path `<api>` is `https://<hf-user>-<space>.hf.space`.
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key |
    | `NEXT_PUBLIC_ENABLE_DOWNLOADS` | `false` |
    | `NEXT_PUBLIC_LARGE_VIDEO_MAX_MB` | `500`, only once the API has the R2 settings (see "Large videos") |
+   | `NEXT_PUBLIC_DOWNLOAD_BASES` | `<api>:8443,<api>:10000`, only once those ports are open (see "Faster downloads") |
 
 4. Deploy. If the final domain differs from what you used above, update the Supabase
    URL configuration, `YOGAN_CORS_ORIGINS` on the API (then restart it) and

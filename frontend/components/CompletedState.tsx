@@ -1,12 +1,13 @@
 "use client";
 
-import { Download, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 
 import BeforeAfter from "@/components/BeforeAfter";
+import DownloadButton from "@/components/DownloadButton";
 import MarkdownPreview from "@/components/MarkdownPreview";
 import { DoneDoodle } from "@/components/Doodles";
 import ZoomableImage from "@/components/ZoomableImage";
-import { downloadUrl, previewUrl } from "@/lib/api";
+import { previewUrl } from "@/lib/api";
 import type { ProcessResult } from "@/lib/api";
 
 type Props = {
@@ -156,14 +157,7 @@ export default function CompletedState({
       )}
 
       <div className="mt-8 flex flex-col items-center gap-3">
-        <a
-          href={result.local_url ?? downloadUrl(result.result_id, result.download_token)}
-          download={result.local_url ? result.filename : undefined}
-          className="btn-liquid flex w-full max-w-xs items-center justify-center gap-2 px-8 py-4 font-semibold"
-        >
-          <Download size={18} aria-hidden />
-          Download result
-        </a>
+        <DownloadButton result={result} />
         <button
           type="button"
           onClick={onReset}
