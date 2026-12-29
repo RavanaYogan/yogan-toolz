@@ -6,7 +6,7 @@ import { Suspense, useEffect } from "react";
 
 import AuthCard from "@/components/AuthCard";
 import { useAuth } from "@/lib/auth";
-import { safeNextPath } from "@/lib/supabase";
+import { safeNextPath } from "@/lib/safeNextPath";
 
 /** Landing spot for OAuth and email-confirmation links. supabase-js exchanges the code on load. */
 function Callback() {

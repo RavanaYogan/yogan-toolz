@@ -16,7 +16,7 @@ Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
 ## Development setup
 
-Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 20.9+. No system
+Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js 22.18+. No system
 packages are needed. Full list: [RUNBOOK.md, section 1](RUNBOOK.md#1-prerequisites).
 
 ```bash
@@ -38,7 +38,7 @@ cd frontend && npm ci && cd ..
 
    ```bash
    cd backend  && uv run pytest
-   cd frontend && npm run lint && npx tsc --noEmit && npm run build
+   cd frontend && npm test && npm run lint && npx tsc --noEmit && npm run build
    ```
 
 5. Try the full workflow in a browser and open the output file.

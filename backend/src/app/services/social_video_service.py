@@ -40,9 +40,12 @@ from app.services.validation_service import ValidationError
 
 logger = logging.getLogger(__name__)
 
-#: Refuse a download whose estimated size exceeds this, so one huge upload
-#: cannot fill the workspace before anyone notices.
-MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024 * 1024
+#: A download is stopped at this size, counted over all its files as they arrive, so
+#: one huge video cannot fill the disk.
+MAX_DOWNLOAD_BYTES = 1024 * 1024 * 1024
+#: How long yt-dlp may work on one lookup, and on one download.
+LOOKUP_SECONDS = 60
+DOWNLOAD_SECONDS = 300
 #: A preview thumbnail past this is not a thumbnail.
 MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
 #: Previews are scaled down to this, since a phone may wait seconds for a full one.
@@ -58,7 +61,7 @@ MAX_KEPT_METADATA = 500
 _kept_metadata: dict[tuple[str, str], tuple[float, dict]] = {}
 _kept_lock = threading.Lock()
 #: Per-socket read timeout, handed to yt-dlp and to every direct fetch. A
-#: stalled connection aborts after this; there is no cap on total elapsed time.
+#: stalled connection aborts after this.
 NETWORK_TIMEOUT_SECONDS = 30
 
 #: How much of a file is read for its size and length, and how long that may hold
@@ -90,6 +93,36 @@ def _base_options() -> dict:
     }
 
 
+def _limited_downloader(options: dict, seconds: float):
+    """yt-dlp that gives up after `seconds`, and once its files pass MAX_DOWNLOAD_BYTES together."""
+    import yt_dlp
+
+    give_up_at = time.monotonic() + seconds
+    received: dict[str, int] = {}
+
+    def check_time() -> None:
+        if time.monotonic() > give_up_at:
+            raise ValidationError("That took too long, so it was stopped. Try again later.")
+
+    def check_progress(status: dict) -> None:
+        check_time()
+        received[str(status.get("filename"))] = int(status.get("downloaded_bytes") or 0)
+        if max(sum(received.values()), int(status.get("total_bytes") or 0)) > MAX_DOWNLOAD_BYTES:
+            raise ValidationError(
+                f"That download is over the {MAX_DOWNLOAD_BYTES // 1024**3} GB limit, so it was stopped."
+            )
+
+    downloader = yt_dlp.YoutubeDL(options | {"progress_hooks": [check_progress]})
+    open_address = downloader.urlopen
+
+    def open_in_time(request):
+        check_time()
+        return open_address(request)
+
+    downloader.urlopen = open_in_time
+    return downloader
+
+
 def _save_jpeg(image: Image.Image, output: Path | io.BytesIO, quality: int) -> None:
     """Save as JPEG. Transparent areas of a PNG or WebP go white, not black."""
     rgba = image.convert("RGBA")
@@ -104,13 +137,11 @@ def _fetch_thumbnail(url: str | None) -> str | None:
     Inlined rather than handed over as a link so the browser never contacts
     the platform itself: the network call stays on the server, where it is logged.
     """
-    if not url:
+    if not _on_hosts(url or "", IMAGE_CDN_SUFFIXES + PINTEREST_IMAGE_CDN_SUFFIXES):
         return None
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(  # noqa: S310 - host comes from yt-dlp, not the caller
-            request, timeout=NETWORK_TIMEOUT_SECONDS
-        ) as response:
+        with _open_checked(request, timeout=NETWORK_TIMEOUT_SECONDS) as response:
             payload = response.read(MAX_THUMBNAIL_BYTES + 1)
         if len(payload) > MAX_THUMBNAIL_BYTES:
             return None
@@ -278,6 +309,8 @@ def _options(platform: Platform) -> dict:
 
 def _friendly_error(platform: Platform, exc: Exception) -> ValidationError:
     """Translate yt-dlp's failures into something a person can act on."""
+    if isinstance(exc, ValidationError):
+        return ValidationError(str(exc))
     text = str(exc).lower()
     if "no suitable extractor" in text or "unsupported url" in text:
         if platform is INSTAGRAM:
@@ -342,8 +375,6 @@ def _read_metadata(platform: Platform, url: str) -> dict:
     A Pinterest photo pin has no formats; `ignore_no_formats_error` keeps its
     metadata, image URLs included, instead of failing the lookup.
     """
-    import yt_dlp
-
     target = validate_url(platform, url)
     key = _post_key(platform.key, target)
     if (info := _kept(key)) is not None:
@@ -354,7 +385,7 @@ def _read_metadata(platform: Platform, url: str) -> dict:
         options["ignore_no_formats_error"] = True
 
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with _limited_downloader(options, LOOKUP_SECONDS) as ydl:
             info = ydl.extract_info(target, download=False)
     except Exception as exc:
         logger.warning(
@@ -527,15 +558,12 @@ def safe_title(platform: Platform, title: str) -> str:
 
 def download(platform: Platform, url: str, target_dir: Path) -> Path:
     """Fetch the best rendition of `url`, or a smaller one of a reel, and return the file."""
-    import yt_dlp
-
     target = validate_url(platform, url)
     info = _first_entry(_read_metadata(platform, target))
     options = _options(platform) | {
         "format": "bestvideo*+bestaudio/best",
         "merge_output_format": "mp4",
         "outtmpl": str(target_dir / "download.%(ext)s"),
-        "max_filesize": MAX_DOWNLOAD_BYTES,
         "retries": 2,
         "fragment_retries": 2,
     }
@@ -543,7 +571,7 @@ def download(platform: Platform, url: str, target_dir: Path) -> Path:
         options["format_sort"] = [f"vbr~{REEL_KBPS}"]
 
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with _limited_downloader(options, DOWNLOAD_SECONDS) as ydl:
             # A copy, because yt-dlp writes its choices into what it is given.
             ydl.process_ie_result(ydl.sanitize_info(info), download=True)
     except Exception as exc:
@@ -651,8 +679,6 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
     error regardless, so photo slides are filtered out before it reaches them;
     `download_post` only downloads at all when the post has a video.
     """
-    import yt_dlp
-
     target = validate_url(INSTAGRAM, url)
     key = _post_key("instagram-post", target)
     if target_dir is None and (info := _kept(key)) is not None:
@@ -666,13 +692,14 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
             "merge_output_format": "mp4",
             "outtmpl": str(target_dir / "item-%(playlist_index|1)s.%(ext)s"),
             "match_filter": _skip_photo_slides,
-            "max_filesize": MAX_DOWNLOAD_BYTES,
             "retries": 2,
             "fragment_retries": 2,
         }
 
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with _limited_downloader(
+            options, LOOKUP_SECONDS if target_dir is None else DOWNLOAD_SECONDS
+        ) as ydl:
             info = ydl.extract_info(target, download=target_dir is not None)
     except Exception as exc:
         _forget(key)

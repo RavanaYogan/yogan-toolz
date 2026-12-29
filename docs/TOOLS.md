@@ -14,8 +14,6 @@ A tool lives on the hub for the file you *bring* it, not the file it returns:
 JPG to PDF starts from images, so it sits under Images even though it writes a
 PDF.
 
-Served at `/TOOLS.md` while the app is running.
-
 ---
 
 ## How every tool behaves
@@ -168,8 +166,8 @@ your own posts or ones you have permission to keep.
 
 | Tool | What it does | Options |
 |---|---|---|
-| **Pinterest download** | Paste a pin link (or a `pin.it` share link) and save its video as an MP4, or its photo as a full-size JPG. The finished video is re-opened and deleted if it has no picture. | Pinterest links only; 8 GB cap |
-| **Instagram Reels download** | Paste a public Reel link and save it as an MP4 with its sound, at full quality. | Instagram links only; 8 GB cap |
+| **Pinterest download** | Paste a pin link (or a `pin.it` share link) and save its video as an MP4, or its photo as a full-size JPG. The finished video is re-opened and deleted if it has no picture. | Pinterest links only; 1 GB cap |
+| **Instagram Reels download** | Paste a public Reel link and save it as an MP4 with its sound, at full quality. | Instagram links only; 1 GB cap |
 | **Instagram Post download** | Paste a public post link and save every photo and video in it: one slide comes back as an MP4 or JPG, a carousel as a ZIP in slide order. Stories are not supported, since they always need a login. | Instagram links only |
 
 ---

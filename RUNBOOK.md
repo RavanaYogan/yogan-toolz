@@ -11,7 +11,7 @@ else is: there is no database, no message broker, no cloud account, no API key.
 |---|---|---|---|
 | Python | 3.12 (3.12+ required) | backend | `python3 -V` |
 | uv | 0.12 | backend deps and venv | `uv --version` |
-| Node.js | 24 (>= 20.9 required by Next 16) | frontend | `node -v` |
+| Node.js | 24 (>= 20.9 required by Next 16, >= 22.18 by `npm test`) | frontend | `node -v` |
 | npm | 11 (ships with Node) | frontend deps | `npm -v` |
 
 Install uv if it is missing (it also fetches a matching Python for you, so a box
@@ -119,7 +119,7 @@ document processing — is fully offline.
 ### Verify the install before trusting it
 
 ```bash
-cd backend  && uv run pytest -q                 # expect: 504 passed
+cd backend  && uv run pytest -q                 # expect: 730 passed
 cd ../frontend && npx tsc --noEmit && npm run build
 curl -s localhost:8000/health                   # expect: {"status":"ok"}
 ```
@@ -183,6 +183,7 @@ Backend settings read from env with the `YOGAN_` prefix (`backend/src/app/config
 | `YOGAN_PINTEREST_RELAY_URL`, `YOGAN_PINTEREST_RELAY_SECRET` | unset | the Cloudflare Worker that passes Pinterest videos on to the browser. Both, or they go through the API. Setup: [DEPLOY.md](DEPLOY.md) |
 | `YOGAN_LARGE_VIDEO_MAX_BYTES` | `524288000` | 500 MB cap per video sent through R2. Set `NEXT_PUBLIC_LARGE_VIDEO_MAX_MB` on the frontend to match |
 | `YOGAN_LARGE_VIDEO_TOOL_LIMITS` | `{"reverse-video": 104857600}` | tools with their own cap, by slug. Setting it replaces the default, so keep `reverse-video` in it |
+| `YOGAN_MAX_PARALLEL_JOBS`, `YOGAN_MAX_PARALLEL_JOBS_PER_USER` | `4`, `2` | hosted mode: tools and downloads that run at the same time, in all and per user. Others wait up to 45 seconds, then are asked to try again |
 | `YOGAN_CORS_ORIGINS` | `["http://localhost:3000"]` | allowed browser origins |
 | `YOGAN_AUDIT_LOG_FILE` | `~/.local/share/yogan-toolz/audit.log` | JSON audit trail, created `0600` |
 | `YOGAN_LOG_FILENAMES` | `false` | log real filenames instead of digests |
@@ -198,8 +199,8 @@ Abandoned files still expire on schedule.
 ## 5. Tests
 
 ```bash
-cd backend  && uv run pytest                 # 504 processor + API tests pass
-cd frontend && npm run lint && npx tsc --noEmit
+cd backend  && uv run pytest                 # 730 processor + API tests pass
+cd frontend && npm test && npm run lint && npx tsc --noEmit
 cd frontend && npm run build                 # catches build-only failures
 ```
 
@@ -337,7 +338,7 @@ cd backend && uv sync                       # builds .venv, installs the 7.2 lis
 cd ../frontend && npm ci                    # installs exactly what the lockfile pins
 cd ..
 
-cd backend && uv run pytest -q               # expect: 504 passed
+cd backend && uv run pytest -q               # expect: 730 passed
 cd ../frontend && npx tsc --noEmit && npm run build
 cd .. && ./scripts/start.sh                  # http://localhost:3000
 ```
@@ -565,8 +566,10 @@ a list of hostile URLs. Do not relax it into a substring check.
 
 | Guard | Value | Why |
 |---|---|---|
-| `MAX_DOWNLOAD_BYTES` | 8 GB | a long video would fill the workspace |
-| `NETWORK_TIMEOUT_SECONDS` | 30 | per-socket read timeout, so a stalled connection aborts. There is no cap on total elapsed time |
+| `MAX_DOWNLOAD_BYTES` | 1 GB | a long video would fill the workspace. Counted while the videos of a post arrive |
+| `MAX_IMAGE_BYTES` | 50 MB | per photo |
+| `NETWORK_TIMEOUT_SECONDS` | 30 | per-socket read timeout, so a stalled connection aborts |
+| `LOOKUP_SECONDS`, `DOWNLOAD_SECONDS` | 60, 300 | most time yt-dlp may take for one lookup or download. Short links, previews and photos come on top |
 | `MAX_THUMBNAIL_BYTES` | 4 MB | past this it is not a thumbnail |
 | Login, cookies | none | only public posts work; Instagram Stories always need a session, so they are not supported |
 

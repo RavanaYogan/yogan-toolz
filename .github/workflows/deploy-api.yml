@@ -1,5 +1,5 @@
 # Deploys backend/ to a Hugging Face Space (Docker, free CPU tier) on every push
-# to main that touches it. Skipped until the repository variable HF_SPACE
+# to main that touches it, once all tests pass. Skipped until the repository variable HF_SPACE
 # (e.g. "RavanaYogan/yogan-toolz-api") and the secret HF_TOKEN (a write token)
 # are set. Setup: DEPLOY.md, section 2.
 name: Deploy API to Hugging Face
@@ -17,7 +17,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tests:
+    if: ${{ vars.HF_SPACE != '' }}
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   deploy:
+    needs: tests
     if: ${{ vars.HF_SPACE != '' }}
     runs-on: ubuntu-latest
     permissions:

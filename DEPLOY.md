@@ -21,7 +21,8 @@ Do the steps in order. Placeholders: `<project-ref>` is your Supabase project id
 1. Create a project at https://supabase.com/dashboard. Pick a region near your users.
 2. **Project Settings > API**: copy the **Project URL** and the **Publishable key**.
 3. **Authentication > Sign In / Providers**:
-   - **Email**: enabled, with "Confirm email" on.
+   - **Email**: enabled, with "Confirm email" on. Keep it on: the invite list trusts the
+     address, so it must be proven.
    - **Google**: in [Google Cloud Console](https://console.cloud.google.com/apis/credentials),
      create an OAuth client ID (type "Web application"). Authorized redirect URI:
      `https://<project-ref>.supabase.co/auth/v1/callback`. Paste the client ID and
@@ -74,9 +75,14 @@ the PC is on and online.
 
    ```
    docker run -d --name yogan-toolz-hosted-api --restart unless-stopped \
+     --memory 8g --memory-swap 8g \
      -p 127.0.0.1:8010:8000 -v yogan-toolz-hosted-data:/data \
      --env-file ~/.config/yogan-deploy/api.env yogan-toolz-hosted-api:latest
    ```
+
+   Set the memory limit to about half of what the PC has. A job that needs more is
+   then stopped, instead of slowing down the whole machine. A PDF or image job takes the
+   API down with it: Docker starts it again, and jobs running at that moment are lost.
 
 4. Install Tailscale (https://tailscale.com/download), then once:
    `sudo tailscale up --operator=$USER --hostname=yogan-toolz-api`. Open the printed
@@ -138,6 +144,8 @@ requests a day. Past that it answers with an error, and the site uses the Funnel
    ```
 
 Without both settings pins go through the Funnel, as they do whenever the Worker fails.
+The site only lets the browser fetch from `*.workers.dev`. A Worker on its own domain must
+be added to `connect-src` in `frontend/next.config.ts`.
 To test the Worker's rules: `node --test cloudflare/*.test.mjs`.
 
 ### Large videos (Cloudflare R2, optional)
@@ -208,7 +216,7 @@ workflow `.github/workflows/deploy-api.yml` still deploys there when the variabl
    - Secret `HF_TOKEN`: the token from step 4.
    - Variable `HF_SPACE`: `<hf-user>/<space>`.
 6. **Actions > Deploy API to Hugging Face > Run workflow**. From now on every push to
-   `main` that changes `backend/` redeploys automatically.
+   `main` that changes `backend/` redeploys automatically once all tests pass.
 7. Watch the build in the Space's **Logs** tab, then check
    `https://<hf-user>-<space>.hf.space/health` returns `{"status":"ok"}`.
 
