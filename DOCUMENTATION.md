@@ -43,7 +43,7 @@ PDF" processor.
 |---|---|
 | Tools | 63 - 23 PDF, 11 image, 10 video, 9 audio, 7 file, 3 social |
 | Backend | Python 3.12, FastAPI, ~6,400 lines in `backend/src` |
-| Tests | 730 collected, 730 pass |
+| Tests | 731 collected, 731 pass |
 | Frontend | Next.js 16, React 19, ~3,600 lines, 44 static routes |
 | External services | none |
 | Outbound network calls | the three social downloaders, behind one flag |
@@ -787,7 +787,7 @@ download the user did not make. Only the explicit Download button produces
 ## 8. Testing
 
 ```bash
-cd backend  && uv run pytest -q          # 730 passed
+cd backend  && uv run pytest -q          # 731 passed
 cd frontend && npm test                  # 27 passed, needs Node 22.18 or newer
 cd frontend && npm run lint
 cd frontend && npx tsc --noEmit
@@ -815,7 +815,7 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 | `test_ocr_pdf_api.py` | 4 | OCR PDF endpoint end to end |
 | `test_page_tools_processors.py` | 14 | remove, extract, organize |
 | `test_security_hardening.py` | 13 | file modes, redaction, audit coverage, no password leaks |
-| others | 229 | hosted auth, large uploads, document tools, audio processors and API, folder to ZIP, compare images, merge, split, convert, edit APIs, workspace service |
+| others | 230 | hosted auth, large uploads, document tools, audio processors and API, folder to ZIP, compare images, merge, split, convert, edit APIs, workspace service |
 
 Confidentiality is tested, not asserted:
 [test_security_hardening.py](backend/tests/test_security_hardening.py) checks
