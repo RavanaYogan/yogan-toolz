@@ -49,5 +49,6 @@ def run_tool(
         details=result.details,
         download_token=download_token(stored.result_id),
         text=result.text,
+        warnings=result.warnings,
         size_bytes=stored.path.stat().st_size,
     )

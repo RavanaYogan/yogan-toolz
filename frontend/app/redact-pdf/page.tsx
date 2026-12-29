@@ -120,7 +120,7 @@ function RedactControls({
 
       <Field
         label="Words to hide everywhere"
-        hint="One word or phrase per line, such as a name, email or account number."
+        hint="One word or phrase per line, such as a name, email or account number. Scans have no words to find: draw boxes on those."
       >
         <textarea
           value={termsText}

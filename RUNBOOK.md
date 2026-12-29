@@ -119,7 +119,7 @@ document processing — is fully offline.
 ### Verify the install before trusting it
 
 ```bash
-cd backend  && uv run pytest -q                 # expect: 731 passed
+cd backend  && uv run pytest -q                 # expect: 736 passed
 cd ../frontend && npx tsc --noEmit && npm run build
 curl -s localhost:8000/health                   # expect: {"status":"ok"}
 ```
@@ -199,7 +199,7 @@ Abandoned files still expire on schedule.
 ## 5. Tests
 
 ```bash
-cd backend  && uv run pytest                 # 731 processor + API tests pass
+cd backend  && uv run pytest                 # 736 processor + API tests pass
 cd frontend && npm test && npm run lint && npx tsc --noEmit
 cd frontend && npm run build                 # catches build-only failures
 ```
@@ -338,7 +338,7 @@ cd backend && uv sync                       # builds .venv, installs the 7.2 lis
 cd ../frontend && npm ci                    # installs exactly what the lockfile pins
 cd ..
 
-cd backend && uv run pytest -q               # expect: 731 passed
+cd backend && uv run pytest -q               # expect: 736 passed
 cd ../frontend && npx tsc --noEmit && npm run build
 cd .. && ./scripts/start.sh                  # http://localhost:3000
 ```
