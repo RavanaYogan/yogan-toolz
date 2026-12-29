@@ -284,6 +284,43 @@ def test_a_file_that_is_no_video_is_refused_and_removed(client, bucket):
     assert bucket.is_empty
 
 
+def test_a_fetch_that_fails_during_a_cancel_leaves_nothing(client, bucket, video, workspace, monkeypatch):
+    upload = _create(client, len(video)).json()
+    upload_id = upload["upload_id"]
+    _send_parts(client, bucket, upload, video)
+    object_gone, writing = threading.Event(), threading.Event()
+    delete_object, delete_entry, write_meta = bucket.delete_object, workspace.delete_entry, workspace.write_meta
+
+    def fail_once_gone(**_request):
+        object_gone.wait(5)
+        raise KeyError("gone")
+
+    def delete_object_first(**request):
+        delete_object(**request)
+        object_gone.set()
+
+    def delete_entry_late(entry_dir):
+        if entry_dir.parent.name == module.SESSIONS:
+            writing.wait(0.5)
+        delete_entry(entry_dir)
+
+    def write_slowly(entry_dir, meta):
+        if meta.get("state") == "failed":
+            writing.set()
+            time.sleep(0.2)
+        write_meta(entry_dir, meta)
+
+    monkeypatch.setattr(bucket, "get_object", fail_once_gone)
+    monkeypatch.setattr(bucket, "delete_object", delete_object_first)
+    monkeypatch.setattr(workspace, "delete_entry", delete_entry_late)
+    monkeypatch.setattr(workspace, "write_meta", write_slowly)
+    client.post(f"{API}/{upload_id}/complete")
+
+    assert client.post(f"{API}/{upload_id}/abort").status_code == 204
+    module.large_upload_service._jobs[upload_id].result(5)
+    assert not list((workspace.root / module.SESSIONS).iterdir())
+
+
 @pytest.mark.parametrize("while_fetching", [False, True])
 def test_cancelling_removes_everything(client, bucket, video, workspace, while_fetching):
     upload = _create(client, len(video)).json()

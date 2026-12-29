@@ -496,9 +496,11 @@ class LargeUploadService:
             self._percent.pop(upload_id, None)
 
     def _fail(self, entry_dir: Path, meta: dict, error: str, *, retryable: bool) -> None:
-        if entry_dir.is_dir():
-            meta.update(state="failed", error=error, retryable=retryable)
-            self._workspace.write_meta(entry_dir, meta)
+        # Locked, or a cancel that is deleting the session could leave this file behind.
+        with self._lock(entry_dir.name):
+            if entry_dir.is_dir():
+                meta.update(state="failed", error=error, retryable=retryable)
+                self._workspace.write_meta(entry_dir, meta)
 
     def _delete_quietly(self, meta: dict) -> None:
         try:
