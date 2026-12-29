@@ -43,7 +43,7 @@ PDF" processor.
 |---|---|
 | Tools | 63 - 23 PDF, 11 image, 10 video, 9 audio, 7 file, 3 social |
 | Backend | Python 3.12, FastAPI, ~6,400 lines in `backend/src` |
-| Tests | 731 collected, 731 pass |
+| Tests | 736 collected, 736 pass |
 | Frontend | Next.js 16, React 19, ~3,600 lines, 44 static routes |
 | External services | none |
 | Outbound network calls | the three social downloaders, behind one flag |
@@ -343,7 +343,7 @@ it returns — JPG to PDF starts from an image, so it sits under Images.
 | PDF Reader | none, in the browser | pdf.js | renders pages as they scroll into view; nothing is uploaded |
 | Sign PDF | `POST /tools/sign-pdf` | reportlab + pypdf | a signature placed at (0.5, 0.5) on page 2 lands there and nowhere else; transparency kept |
 | PDF Form Filler | `POST /tools/form-fields`, `POST /tools/fill-form` | pypdf + pikepdf | text, checkbox, radio and choice fields read and filled; max length and options enforced; Lock the answers flattens them into the page |
-| Redact PDF | `POST /tools/redact` | pypdfium2 + pypdf | a found word is gone from the extracted text; redacted pages are re-rendered as images, document info and forms dropped |
+| Redact PDF | `POST /tools/redact` | pypdfium2 + pypdf | a found word is gone from the extracted text; redacted pages are re-rendered as images, document info and forms dropped; warns about words not found and pages without text, such as scans |
 | Share PDF | `POST /shares`, `GET /shares/{id}` | none | link opens without sign-in, only its owner can switch it off, 404 after 24 hours, then purged |
 
 Unlock is **not a cracker**. It removes protection from a PDF the user can
@@ -787,7 +787,7 @@ download the user did not make. Only the explicit Download button produces
 ## 8. Testing
 
 ```bash
-cd backend  && uv run pytest -q          # 731 passed
+cd backend  && uv run pytest -q          # 736 passed
 cd frontend && npm test                  # 27 passed, needs Node 22.18 or newer
 cd frontend && npm run lint
 cd frontend && npx tsc --noEmit

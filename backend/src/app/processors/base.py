@@ -43,6 +43,8 @@ class Outcome:
     details: dict[str, Any] = field(default_factory=dict)
     #: Text the tool read from the file, as Markdown, e.g. OCR PDF's recognised text.
     text: str | None = None
+    #: What the tool could not do although it succeeded, for the user to act on.
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class ProcessorResult:
     file_count: int | None = None
     details: dict[str, Any] = field(default_factory=dict)
     text: str | None = None
+    warnings: list[str] = field(default_factory=list)
 
 
 class PDFProcessor(ABC):
@@ -118,6 +121,8 @@ class PDFProcessor(ABC):
                 )
             if outcome.text is not None:
                 result = replace(result, text=outcome.text)
+            if outcome.warnings:
+                result = replace(result, warnings=outcome.warnings)
         except Exception as exc:
             logger.exception(
                 "%s failed",
