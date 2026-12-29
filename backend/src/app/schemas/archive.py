@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, FailFast, Field
 
 
 class FolderEntry(BaseModel):
@@ -8,5 +10,6 @@ class FolderEntry(BaseModel):
 
 
 class FolderToZipRequest(BaseModel):
-    entries: list[FolderEntry] = Field(min_length=1)
+    #: Stops at the first bad entry: an error for each would use gigabytes.
+    entries: Annotated[list[FolderEntry], FailFast()] = Field(min_length=1)
     output_filename: str = "folder.zip"

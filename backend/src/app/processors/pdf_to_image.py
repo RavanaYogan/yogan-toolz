@@ -6,6 +6,7 @@ comes back as one image; several pages come back zipped.
 
 import io
 import logging
+import math
 import threading
 import zipfile
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 
 from app.processors.base import Outcome, PDFProcessor
+from app.services.image_service import MAX_OUTPUT_PIXELS
 from app.services.page_selection import parse_page_selection
 from app.services.validation_service import ValidationError
 
@@ -27,8 +29,24 @@ DPI_CHOICES = (72, 150, 300)
 QUALITY_RANGE = (1, 100)
 #: Rendering is memory-hungry: a 300 DPI A4 page is ~8.7 million pixels.
 MAX_PAGES = 200
+#: All pages of one run together: 200 A4 pages at 300 DPI fit.
+MAX_TOTAL_PIXELS = 2_000_000_000
+#: The longest side a JPEG can have.
+MAX_SIDE_PIXELS = 65_500
 #: PDFium is not thread-safe, and sync endpoints run on a thread pool.
 _PDFIUM_LOCK = threading.Lock()
+
+
+def check_page_pixels(page: pdfium.PdfPage, page_number: int, dpi: int) -> int:
+    """The pixels a page takes at `dpi`. Refuses one so large that rendering it could use up the memory."""
+    # Rounded up like PDFium does, so a page thinner than a pixel still counts as one wide.
+    width, height = (math.ceil(side * dpi / 72) for side in page.get_size())
+    if width * height > MAX_OUTPUT_PIXELS or max(width, height) > MAX_SIDE_PIXELS:
+        raise ValidationError(
+            f"Page {page_number} is too large: it would be {width:,} x {height:,} pixels at {dpi} DPI. "
+            f"The limit is {MAX_OUTPUT_PIXELS // 1_000_000} megapixels."
+        )
+    return width * height
 
 
 class PDFToImageProcessor(PDFProcessor):
@@ -57,23 +75,22 @@ class PDFToImageProcessor(PDFProcessor):
                     ) from exc
                 raise ValidationError("This PDF could not be read.") from exc
             try:
-                rendered = self._render_selection(
-                    doc, pages, dpi, pil_format, quality
-                )
+                indices = self._select_pages(doc, pages, dpi)
+                if len(indices) == 1:
+                    output_path.write_bytes(self._render(doc, indices[0], dpi, pil_format, quality))
+                else:
+                    # Written page by page, so only one page is in memory at a time.
+                    with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
+                        for index in indices:
+                            archive.writestr(
+                                f"{input_path.stem}_{index + 1:03d}{suffix}",
+                                self._render(doc, index, dpi, pil_format, quality),
+                            )
             finally:
                 doc.close()
 
-        stem = input_path.stem
-        if len(rendered) == 1:
-            output_path.write_bytes(rendered[0][1])
-            return Outcome(details={"Format": image_format.upper(), "DPI": dpi})
-
-        with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
-            for index, payload in rendered:
-                archive.writestr(f"{stem}_{index + 1:03d}{suffix}", payload)
-
         return Outcome(
-            expected_files=len(rendered),
+            expected_files=len(indices) if len(indices) > 1 else None,
             details={"Format": image_format.upper(), "DPI": dpi},
         )
 
@@ -88,15 +105,8 @@ class PDFToImageProcessor(PDFProcessor):
         if not low <= quality <= high:
             raise ValidationError(f"Quality must be between {low} and {high}.")
 
-    def _render_selection(
-        self,
-        doc: pdfium.PdfDocument,
-        pages: str | None,
-        dpi: int,
-        pil_format: str,
-        quality: int,
-    ) -> list[tuple[int, bytes]]:
-        """Render the selected pages, in order, as (page index, encoded image)."""
+    def _select_pages(self, doc: pdfium.PdfDocument, pages: str | None, dpi: int) -> list[int]:
+        """Indexes of the selected pages, in order, once all of them fit the limits."""
         page_count = len(doc)
         indices = (
             parse_page_selection(pages, page_count)
@@ -108,10 +118,19 @@ class PDFToImageProcessor(PDFProcessor):
                 f"Converting {len(indices)} pages at once is too many. "
                 f"The limit is {MAX_PAGES}."
             )
-        return [
-            (index, self._render(doc, index, dpi, pil_format, quality))
-            for index in indices
-        ]
+        total_pixels = 0
+        for index in indices:
+            page = doc[index]
+            try:
+                total_pixels += check_page_pixels(page, index + 1, dpi)
+            finally:
+                page.close()
+        if total_pixels > MAX_TOTAL_PIXELS:
+            raise ValidationError(
+                f"These pages are too much for one run at {dpi} DPI. "
+                "Choose a lower DPI or fewer pages."
+            )
+        return indices
 
     def _render(
         self, doc: pdfium.PdfDocument, index: int, dpi: int, pil_format: str, quality: int

@@ -6,7 +6,6 @@ from fastapi.responses import FileResponse
 from app.config import settings
 from app.logging_config import file_label
 from app.services.auth_service import (
-    NOT_INVITED,
     SIGN_IN_REQUIRED,
     AccessDenied,
     SeatExpired,
@@ -52,7 +51,7 @@ def _authorize_download(request: Request, result_id: str, token: str | None) -> 
     try:
         owner = bearer_owner(request)
     except AccessDenied as denied:
-        raise HTTPException(status_code=403, detail=NOT_INVITED) from denied
+        raise HTTPException(status_code=403, detail=denied.detail) from denied
     except SeatExpired:
         owner = None
     if owner is None and token:

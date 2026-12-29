@@ -1,7 +1,9 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.processors.redact_pdf import MAX_BOXES, MAX_TERMS
 from app.processors.sign_pdf import MAX_PLACEMENTS
+
+MAX_FORM_VALUES = 10_000
 
 
 class SignPlacement(BaseModel):
@@ -43,6 +45,14 @@ class FillFormRequest(BaseModel):
     values: dict[str, str | bool]
     #: Bake the answers into the page so they can no longer be changed.
     flatten: bool = False
+
+    @field_validator("values", mode="before")
+    @classmethod
+    def _limit_values(cls, values: object) -> object:
+        """Counted before the values are checked: an error for each would use gigabytes."""
+        if isinstance(values, dict) and len(values) > MAX_FORM_VALUES:
+            raise ValueError(f"A form can have at most {MAX_FORM_VALUES:,} answers.")
+        return values
 
 
 class RedactBox(BaseModel):

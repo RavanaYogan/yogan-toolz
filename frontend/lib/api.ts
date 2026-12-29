@@ -146,7 +146,7 @@ export type UploadProgress = {
   total: number;
 };
 
-/** The upload login must outlast a slow upload: the server checks it once the file is in. */
+/** Long enough for a slow upload, for servers that check the login only once the file is in. */
 const UPLOAD_TOKEN_SECONDS = 15 * 60;
 /** Silence after which an upload counts as lost. The server's own checks get longer. */
 const STALLED_MS = 60_000;

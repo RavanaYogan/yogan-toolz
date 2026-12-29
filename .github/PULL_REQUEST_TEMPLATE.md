@@ -13,7 +13,7 @@
 ## Checklist
 
 - [ ] `cd backend && uv run pytest` passes
-- [ ] `cd frontend && npm run lint && npx tsc --noEmit` passes
+- [ ] `cd frontend && npm test && npm run lint && npx tsc --noEmit` passes
 - [ ] New or changed behaviour has tests, including failure paths
 - [ ] Tried the full workflow in a browser and opened the output file
 - [ ] No new outbound network calls, no passwords or raw filenames in logs

@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -29,6 +30,7 @@ _RESERVED = set(
 _FORBIDDEN_KEYS = {"password", "passwd", "pwd", "secret", "token", "api_key"}
 
 AUDIT_FILE_MODE = 0o600
+_LINK_TOKEN = re.compile(r"\btoken=[^&\s]+")
 
 
 def file_label(name: str | None) -> str:
@@ -44,6 +46,21 @@ def file_label(name: str | None) -> str:
         return name
     digest = hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:8]
     return f"{digest}{Path(name).suffix}"
+
+
+class HideLinkTokens(logging.Filter):
+    """Blanks the download token in the addresses that uvicorn's access log prints."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _LINK_TOKEN.sub("token=[hidden]", value) if isinstance(value, str) else value
+                for value in record.args
+            )
+        return True
+
+
+_hide_link_tokens = HideLinkTokens()
 
 
 class JSONFormatter(logging.Formatter):
@@ -99,3 +116,4 @@ def configure_logging(level: int = logging.INFO) -> None:
     root = logging.getLogger()
     root.handlers = handlers
     root.setLevel(level)
+    logging.getLogger("uvicorn.access").addFilter(_hide_link_tokens)

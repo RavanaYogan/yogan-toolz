@@ -18,6 +18,13 @@ from pypdf.errors import PdfReadError
 logger = logging.getLogger(__name__)
 
 PDF_SIGNATURE = b"%PDF-"
+#: How ffmpeg recognises a playlist, in lower case: HLS and ffconcat by their first words,
+#: IMF and DASH by words anywhere at the start.
+PLAYLIST_STARTS = (b"#extm3u", b"ffconcat version")
+IMF_PLAYLIST = b"<compositionplaylist"
+DASH_PROFILES = (b"dash:profile", b"3gpp:pss:profile:dash1")
+#: ffmpeg looks no further than this to recognise a format.
+PROBE_BYTES = 1024 * 1024
 #: Decoding a long recording to a null sink still takes a few seconds.
 AUDIO_DECODE_TIMEOUT_SECONDS = 60
 SUPPORTED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "TIFF", "BMP"}
@@ -115,6 +122,29 @@ def _decoded_audio_duration(path: Path) -> float | None:
     return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
 
 
+def _id3_tag_bytes(header: bytes) -> int:
+    """The size of the ID3v2 tag that begins with `header`, or 0. Older ffmpeg versions look behind it."""
+    if len(header) < 10 or not header.startswith(b"ID3"):
+        return 0
+    size = 0
+    for byte in header[6:10]:
+        size = size << 7 | byte & 0x7F
+    has_footer = header[5] & 0x10
+    return 10 + size + (10 if has_footer else 0)
+
+
+def _refuse_playlist(path: Path) -> None:
+    """A playlist holds no media: ffmpeg would open whatever files on this server it names."""
+    with path.open("rb") as handle:
+        start = handle.read(PROBE_BYTES)
+        handle.seek(_id3_tag_bytes(start[:10]))
+        first_words = handle.read(32).lower()
+    start = start.lower()
+    is_dash = b"<mpd" in start and any(profile in start for profile in DASH_PROFILES)
+    if first_words.startswith(PLAYLIST_STARTS) or IMF_PLAYLIST in start or is_dash:
+        raise ValidationError("That is a playlist, not a recording. Upload the file it plays.")
+
+
 class ValidationService:
     def has_pdf_signature(self, path: Path) -> bool:
         with path.open("rb") as handle:
@@ -195,6 +225,7 @@ class ValidationService:
 
         if not path.is_file() or path.stat().st_size == 0:
             raise ValidationError("File is empty or missing.")
+        _refuse_playlist(path)
 
         reader = None
         try:
@@ -227,6 +258,7 @@ class ValidationService:
         """
         if not path.is_file() or path.stat().st_size == 0:
             raise ValidationError("File is empty or missing.")
+        _refuse_playlist(path)
         duration = _decoded_audio_duration(path)
         if duration is None:
             raise ValidationError(

@@ -34,8 +34,3 @@ export async function getAccessToken(minimumSeconds = 0): Promise<string | null>
   }
   return session?.access_token ?? null;
 }
-
-/** Where a sign-in should land afterwards: only same-site paths, never an open redirect. */
-export function safeNextPath(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
-}
