@@ -41,6 +41,8 @@ MAX_TOTAL_PIXELS = 1_200_000_000
 #: Extra margin around every area, as a share of the page, so no anti-aliased
 #: edge of a glyph survives.
 PADDING = 0.002
+#: Page numbers spelled out in a warning; the rest are only counted.
+MAX_LISTED_PAGES = 10
 
 
 @dataclass(frozen=True)
@@ -78,24 +80,46 @@ def _to_seen(
     return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
 
 
-def find_terms(page: pdfium.PdfPage, terms: list[str], match_case: bool) -> list[tuple]:
-    """Every match of every term on the page, as seen-page fraction rectangles."""
+def find_terms(page: pdfium.PdfPage, terms: list[str], match_case: bool) -> dict[str, list[tuple]]:
+    """Every match on the page by term, as seen-page fraction rectangles. Terms not found are left out."""
     # The box that is rendered. Only this one is also right when a page inherits its size.
     cropbox = page.get_bbox()
     rotation = page.get_rotation() % 360
     textpage = page.get_textpage()
-    areas = []
+    areas = defaultdict(list)
     try:
         for term in terms:
             searcher = textpage.search(term, match_case=match_case)
             while occurrence := searcher.get_next():
                 index, count = occurrence
                 for rect_index in range(textpage.count_rects(index, count)):
-                    areas.append(_to_seen(*textpage.get_rect(rect_index), cropbox, rotation))
+                    areas[term].append(_to_seen(*textpage.get_rect(rect_index), cropbox, rotation))
             searcher.close()
     finally:
         textpage.close()
-    return areas
+    return dict(areas)
+
+
+def _is_unsearchable(page: pdfium.PdfPage) -> bool:
+    """True for a page that shows something but holds no text, such as a scan. A blank page is not one."""
+    textpage = page.get_textpage()
+    try:
+        has_text = bool(textpage.get_text_range().strip())
+    finally:
+        textpage.close()
+    return not has_text and next(page.get_objects(max_depth=1), None) is not None
+
+
+def _unsearchable_warning(page_numbers: list[int]) -> str:
+    """Tell the user which pages the word search could not read, and what to do instead."""
+    listed = ", ".join(str(number) for number in page_numbers[:MAX_LISTED_PAGES])
+    if len(page_numbers) > MAX_LISTED_PAGES:
+        listed += f" and {len(page_numbers) - MAX_LISTED_PAGES} more"
+    label, them = ("Page", "it") if len(page_numbers) == 1 else ("Pages", "them")
+    return (
+        f"Word search can't read pictures of text, such as scans. {label} without readable text: "
+        f"{listed}. Draw boxes over what to hide on {them}."
+    )
 
 
 def _fitting_dpi(page: pdfium.PdfPage, max_pixels: int) -> int:
@@ -143,7 +167,7 @@ class RedactPDFProcessor(PDFProcessor):
         match_case: bool = False,
     ) -> Outcome:
         boxes = boxes or []
-        terms = [term.strip() for term in terms or [] if term.strip()]
+        terms = list(dict.fromkeys(term.strip() for term in terms or [] if term.strip()))
         if not boxes and not terms:
             raise ValidationError("Draw a box or enter a word to redact.")
         if len(boxes) > MAX_BOXES:
@@ -171,20 +195,29 @@ class RedactPDFProcessor(PDFProcessor):
                 raise ValidationError("This PDF could not be read.") from exc
         try:
             match_count = 0
+            found_terms: set[str] = set()
+            unsearchable_pages = []
             if terms:
                 for index in range(page_count):
                     with _PDFIUM_LOCK:
                         page = document[index]
                         try:
                             matches = find_terms(page, terms, match_case)
+                            if not matches and _is_unsearchable(page):
+                                unsearchable_pages.append(index + 1)
                         finally:
                             page.close()
-                    match_count += len(matches)
-                    areas[index].extend(matches)
+                    found_terms.update(matches)
+                    for term_areas in matches.values():
+                        match_count += len(term_areas)
+                        areas[index].extend(term_areas)
 
             redacted_indices = sorted(index for index, page_areas in areas.items() if page_areas)
             if not redacted_indices:
-                raise ValidationError("None of the words were found in the PDF.")
+                message = "None of the words were found in the PDF."
+                if unsearchable_pages:
+                    message += " " + _unsearchable_warning(unsearchable_pages)
+                raise ValidationError(message)
             if len(redacted_indices) > MAX_REDACTED_PAGES:
                 raise ValidationError(f"Redact PDF can redact at most {MAX_REDACTED_PAGES} pages.")
 
@@ -226,7 +259,13 @@ class RedactPDFProcessor(PDFProcessor):
         }
         if terms:
             details["Word matches"] = match_count
-        return Outcome(expected_pages=page_count, details=details)
+        warnings = []
+        if missing_terms := [term for term in terms if term not in found_terms]:
+            quoted_terms = ", ".join(f'"{term}"' for term in missing_terms)
+            warnings.append(f"Not found, so not hidden by the word search: {quoted_terms}.")
+        if unsearchable_pages:
+            warnings.append(_unsearchable_warning(unsearchable_pages))
+        return Outcome(expected_pages=page_count, details=details, warnings=warnings)
 
     def _choose_dpi(self, document: pdfium.PdfDocument, indices: list[int]) -> dict[int, int]:
         """The DPI to render each page at, lowered until all of them together fit the limit."""

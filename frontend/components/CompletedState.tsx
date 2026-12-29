@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { AlertTriangle, RotateCcw } from "lucide-react";
 
 import BeforeAfter from "@/components/BeforeAfter";
 import DownloadButton from "@/components/DownloadButton";
@@ -72,6 +72,17 @@ export default function CompletedState({
         {result.filename}
         {summary && ` · ${summary}`}
       </p>
+
+      {(result.warnings ?? []).map((warning) => (
+        <div
+          key={warning}
+          role="alert"
+          className="mx-auto mt-5 flex max-w-md items-start gap-3 rounded-2xl bg-amber-500/12 px-4 py-3.5 text-left text-sm text-amber-800 dark:text-amber-200 shadow-[inset_0_0_0_1px_rgb(245_158_11/0.4)]"
+        >
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+          <span className="min-w-0 break-words">{warning}</span>
+        </div>
+      ))}
 
       {/* A visible or playable result is worth showing: it is the whole
           point of the tool. With the input to hand, show the change rather

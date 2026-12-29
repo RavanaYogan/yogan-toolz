@@ -45,6 +45,8 @@ export type ProcessResult = {
   download_token?: string | null;
   /** Text read from the file as Markdown, for tools that extract it (OCR PDF). */
   text?: string | null;
+  /** What the tool could not do although it succeeded, for the user to act on. */
+  warnings?: string[];
   /** Size of the result on the server. */
   size_bytes?: number | null;
   /** Object URL of a result made in this browser, which the server knows nothing about. */

@@ -211,6 +211,56 @@ def test_redact_removes_matching_words_and_metadata(tmp_path):
     assert result.details["Redacted pages"] == 1
 
 
+def _pdf_with_scans(path: Path, pages: list[str | None]) -> Path:
+    """A PDF with a text page per string, a picture-only page per None and a blank page per empty string."""
+    canvas = Canvas(str(path), pagesize=(595, 842))
+    for text in pages:
+        if text is None:
+            canvas.drawInlineImage(Image.new("RGB", (60, 80), "lightgray"), 0, 0, 595, 842)
+        elif text:
+            canvas.drawString(72, 740, text)
+        canvas.showPage()
+    canvas.save()
+    return path
+
+
+def test_redact_warns_about_words_it_did_not_find(tmp_path):
+    source = _text_pdf(tmp_path / "in.pdf", ["Contact: jane@example.com"])
+    result = redact_pdf_processor.process(
+        tmp_path / "out.pdf", input_path=source, terms=["jane@example.com", "Kumar", "Kumar"]
+    )
+    assert result.warnings == ['Not found, so not hidden by the word search: "Kumar".']
+
+
+def test_redact_has_no_warning_when_every_word_was_found(tmp_path):
+    source = _pdf_with_scans(tmp_path / "in.pdf", ["Contact: Kumar", ""])
+    result = redact_pdf_processor.process(tmp_path / "out.pdf", input_path=source, terms=["Kumar"])
+    assert result.warnings == []
+
+
+def test_redact_says_which_pages_the_word_search_cannot_read(tmp_path):
+    source = _pdf_with_scans(tmp_path / "in.pdf", ["Contact: Kumar", None, "", None])
+    result = redact_pdf_processor.process(tmp_path / "out.pdf", input_path=source, terms=["Kumar"])
+    assert len(result.warnings) == 1
+    assert "Pages without readable text: 2, 4." in result.warnings[0]
+
+
+def test_redact_on_a_scan_with_a_box_and_a_word_warns_about_both(tmp_path):
+    source = _pdf_with_scans(tmp_path / "in.pdf", [None])
+    box = Box(page=1, x=0.1, y=0.1, width=0.2, height=0.1)
+    result = redact_pdf_processor.process(tmp_path / "out.pdf", input_path=source, boxes=[box], terms=["Kumar"])
+    assert '"Kumar"' in result.warnings[0]
+    assert "Page without readable text: 1." in result.warnings[1]
+    only_box = redact_pdf_processor.process(tmp_path / "box.pdf", input_path=source, boxes=[box])
+    assert only_box.warnings == []
+
+
+def test_redact_with_only_a_word_on_a_long_scan_says_to_draw_boxes(tmp_path):
+    source = _pdf_with_scans(tmp_path / "in.pdf", [None] * 12)
+    with pytest.raises(ValidationError, match="None of the words.* 9, 10 and 2 more. Draw boxes"):
+        redact_pdf_processor.process(tmp_path / "out.pdf", input_path=source, terms=["Kumar"])
+
+
 def test_redact_box_paints_black(tmp_path):
     source = _text_pdf(tmp_path / "doc.pdf", ["keep"])
     output = tmp_path / "out.pdf"
@@ -440,9 +490,10 @@ def test_sign_form_and_redact_endpoints(client, tmp_path):
 
     redacted = client.post(
         "/api/v1/tools/redact",
-        json={"file_id": upload(_text_pdf(tmp_path / "r.pdf", ["secret"])), "terms": ["secret"]},
+        json={"file_id": upload(_text_pdf(tmp_path / "r.pdf", ["secret"])), "terms": ["secret", "Kumar"]},
     )
     assert redacted.status_code == 200, redacted.text
+    assert "Kumar" in redacted.json()["warnings"][0]
     bad = client.post("/api/v1/tools/redact", json={"file_id": form_id})
     assert bad.status_code == 400
 
