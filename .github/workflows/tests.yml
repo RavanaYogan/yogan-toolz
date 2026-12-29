@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v6
 
       - uses: astral-sh/setup-uv@v6
+        with:
+          # The version in backend/Dockerfile.
+          python-version: "3.12"
 
       # The same system packages as backend/Dockerfile.
       - name: Install Pango and fonts
