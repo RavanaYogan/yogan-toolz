@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import files, large_uploads, results, session, shares
+from app.api.v1 import admin, files, large_uploads, results, session, shares
 from app.api.v1.tools import (
     archive,
     audio,
@@ -150,6 +150,7 @@ for router in (
     security.router,
     session.router,
     shares.router,
+    admin.router,
 ):
     app.include_router(
         router,

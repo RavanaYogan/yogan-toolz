@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { absoluteUrl } from "@/lib/seo";
 import { HOSTED } from "@/lib/site";
-import { DOMAIN_META, LIVE_DOMAINS, TOOLS } from "@/lib/tools";
+import { DOMAIN_META, LIVE_DOMAINS, PUBLIC_TOOLS } from "@/lib/tools";
 
 /** Tools people search for most get crawled first. */
 const TOP_TOOLS = new Set(["compress-pdf", "merge-pdf", "split-pdf", "pdf-to-jpg", "jpg-to-pdf", "watermark-pdf", "rotate-pdf"]);
@@ -17,7 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly" as const,
       priority: 0.9,
     })),
-    ...TOOLS.filter((tool) => tool.available).map((tool) => ({
+    ...PUBLIC_TOOLS.filter((tool) => tool.available).map((tool) => ({
       url: absoluteUrl(`/${tool.slug}`),
       lastModified,
       changeFrequency: "monthly" as const,

@@ -5,7 +5,7 @@ import { ArrowRight, ClipboardPaste, CloudDownload, X } from "lucide-react";
 import { preconnect } from "react-dom";
 
 import ToolShell from "@/components/ToolShell";
-import { SubmitButton, TextInput } from "@/components/ui";
+import { Field, RadioRow, SubmitButton, TextInput } from "@/components/ui";
 import {
   API_BASE,
   ApiError,
@@ -13,14 +13,21 @@ import {
   socialVideoDownload,
   socialVideoInfo,
 } from "@/lib/api";
-import type { InstagramPostInfo, SocialVideoInfo } from "@/lib/api";
+import type { InstagramPostInfo, SocialVideoInfo, YouTubeInfo, YouTubeQuality } from "@/lib/api";
 import { canDownloadInPieces, downloadDirect, downloadInPieces, saveFile } from "@/lib/fastDownload";
 import { zipFiles } from "@/lib/zip";
 
-type Info = SocialVideoInfo | InstagramPostInfo;
+type Info = SocialVideoInfo | InstagramPostInfo | YouTubeInfo;
 
 type Props = {
-  slug: "pinterest-download" | "instagram-reels-download" | "instagram-post-download";
+  slug:
+    | "pinterest-download"
+    | "instagram-reels-download"
+    | "instagram-post-download"
+    | "instagram-story-download"
+    | "threads-download"
+    | "youtube-download"
+    | "youtube-mp3";
   title: string;
   description: string;
   platform: string;
@@ -31,6 +38,11 @@ type Props = {
 const PASTED_CHARACTERS = 8;
 /** Counted as phones do in their file lists, so the size here matches the saved file. */
 const MEGABYTE = 1_000_000;
+/** Downloading in pieces holds the file in memory; past this the browser saves it straight to disk. */
+const PIECES_UP_TO = 500 * MEGABYTE;
+/** The MP3 bitrates on offer, and the one picked first: YouTube's own sound is about 130 kbps. */
+const MP3_KBPS = [320, 256, 192, 128];
+const DEFAULT_KBPS = 192;
 
 function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -45,8 +57,31 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+function isYouTube(info: Info): info is YouTubeInfo {
+  return "qualities" in info;
+}
+
+/** The first choice for a YouTube video: its best quality, at most 1080p, or an MP3 bitrate. */
+function firstChoice(info: YouTubeInfo, isMp3: boolean): string {
+  if (isMp3) return String(DEFAULT_KBPS);
+  const best = info.qualities[0];
+  return best ? String(best.height) : "";
+}
+
+function qualityName(quality: YouTubeQuality): string {
+  return [quality.label, quality.fps > 30 ? `${quality.fps} fps` : "", quality.hdr ? "HDR" : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** An MP3's size from its length and bitrate. */
+function mp3Bytes(seconds: number, kbps: number): number {
+  return seconds * kbps * 125;
+}
+
 /** The grey line under the title: who posted it and what is in it. */
 function summary(info: Info): string {
+  if (isYouTube(info)) return info.uploader;
   if ("items" in info) {
     const videos = info.items.filter((item) => item.kind === "video").length;
     const photos = info.items.length - videos;
@@ -65,7 +100,7 @@ function summary(info: Info): string {
 /** `seconds` is null when the browser downloads the file by itself, so its end is unknown. */
 type Saved = { url: string; filename: string; seconds: number | null; isBackup: boolean };
 
-/** Paste a Pinterest or Instagram link, see the post, save what is in it. */
+/** Paste a link from a social platform, see the post, save what is in it. */
 export default function SocialDownload({ slug, title, description, platform, placeholder }: Props) {
   const [url, setUrl] = useState("");
   const [info, setInfo] = useState<Info | null>(null);
@@ -74,10 +109,20 @@ export default function SocialDownload({ slug, title, description, platform, pla
   const [progress, setProgress] = useState<{ percent: number; secondsLeft: number | null } | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** A YouTube video's height, or an MP3's bitrate, as the radio buttons hold it. */
+  const [choice, setChoice] = useState("");
   /** Aborted when the link changes, so an answer for an older link is dropped. */
   const current = useRef<AbortController | null>(null);
-  const isPost = slug === "instagram-post-download";
-  const isPhoto = info !== null && !("items" in info) && info.kind === "image";
+  const isStory = slug === "instagram-story-download";
+  const isThreads = slug === "threads-download";
+  /** Stories and Threads posts come back alike: a list of items, saved as one file or a ZIP. */
+  const isPost = slug === "instagram-post-download" || isStory || isThreads;
+  const isMp3 = slug === "youtube-mp3";
+  const fromYouTube = slug === "youtube-download" || isMp3;
+  const isPhoto = info !== null && "kind" in info && info.kind === "image";
+  const youtube = info !== null && isYouTube(info) ? info : null;
+  const quality = youtube?.qualities.find((option) => String(option.height) === choice) ?? null;
+  const thing = fromYouTube ? "video" : isStory ? "story" : "post";
 
   // Opening a connection takes over a second on the hosted site, so it starts before the paste.
   preconnect(API_BASE, { crossOrigin: "anonymous" });
@@ -99,6 +144,15 @@ export default function SocialDownload({ slug, title, description, platform, pla
     setProgress(null);
     setSaved(null);
     setError(null);
+    setChoice("");
+  }
+
+  /** A new quality or bitrate means a new file, so the one saved before is not offered again. */
+  function pick(next: string) {
+    if (busy) return;
+    setChoice(next);
+    setSaved(null);
+    setError(null);
   }
 
   async function open(link: string) {
@@ -111,6 +165,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
       const found = await socialVideoInfo<Info>(slug, link.trim());
       if (signal.aborted) return;
       setInfo(found);
+      if (isYouTube(found)) setChoice(firstChoice(found, isMp3));
     } catch (openError) {
       if (signal.aborted) return;
       setError(
@@ -165,12 +220,19 @@ export default function SocialDownload({ slug, title, description, platform, pla
     onProgress: (percent: number) => void,
     signal: AbortSignal,
   ): Promise<{ file: Blob | string; filename: string } | null> {
-    const made = await socialVideoDownload(slug, url.trim());
+    const picked: Record<string, number> = !fromYouTube
+      ? {}
+      : isMp3
+        ? { kbps: Number(choice) }
+        : { height: Number(choice) };
+    const made = await socialVideoDownload(slug, url.trim(), picked);
     if (signal.aborted) return null;
     // The API may pick another version than the one the preview measured.
-    setInfo((shown) => shown && { ...shown, size_bytes: made.size_bytes ?? shown.size_bytes });
+    if (!fromYouTube) {
+      setInfo((shown) => shown && { ...shown, size_bytes: made.size_bytes ?? shown.size_bytes });
+    }
     const address = downloadUrl(made.result_id, made.download_token);
-    if (canDownloadInPieces) {
+    if (canDownloadInPieces && (made.size_bytes ?? 0) <= PIECES_UP_TO) {
       try {
         const file = await downloadInPieces(address, made.size_bytes, onProgress, signal);
         return { file, filename: made.filename };
@@ -235,12 +297,18 @@ export default function SocialDownload({ slug, title, description, platform, pla
     setBusy(false);
   }
 
+  const size = youtube
+    ? isMp3
+      ? youtube.duration && mp3Bytes(youtube.duration, Number(choice))
+      : quality?.estimated_bytes
+    : info?.size_bytes;
   const facts = info
     ? [
-        { label: "Size", value: info.size_bytes ? formatSize(info.size_bytes) : "" },
-        { label: "Video length", value: info.duration ? formatDuration(info.duration) : "" },
+        { label: isMp3 ? "About" : "Size", value: size ? formatSize(size) : "" },
+        { label: isMp3 ? "Length" : "Video length", value: info.duration ? formatDuration(info.duration) : "" },
       ].filter((fact) => fact.value)
     : [];
+  const ready = !youtube || Boolean(choice);
 
   return (
     <ToolShell title={title} slug={slug} description={description}>
@@ -279,8 +347,11 @@ export default function SocialDownload({ slug, title, description, platform, pla
             />
           </div>
           <p className="mt-2 text-xs text-faint">
-            Public {platform} posts only. This tool does not fetch arbitrary URLs.
-            Save your own posts or ones you have permission to keep.
+            {isStory
+              ? "Stories and Highlights this server's Instagram account can see. Videos only, photo stories are skipped."
+              : `Public ${platform} ${thing}s only.${isThreads ? " Videos only, photos are skipped." : ""}`}{" "}
+            This tool does not fetch arbitrary URLs. Save your own {isStory ? "stories" : `${thing}s`} or ones
+            you have permission to keep.
           </p>
         </form>
 
@@ -288,7 +359,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
           <div role="status" className="glass mb-6 overflow-hidden">
             <div className="h-64 animate-pulse bg-ink/[0.07]" />
             <p className="p-4 text-sm text-muted">
-              {isPost ? "Getting the post…" : "Getting the video…"}
+              {isPost ? `Getting the ${thing}…` : "Getting the video…"}
             </p>
           </div>
         )}
@@ -327,21 +398,63 @@ export default function SocialDownload({ slug, title, description, platform, pla
               </dl>
             )}
 
+            {youtube && isMp3 && (
+              <Field
+                label="MP3 quality"
+                hint={`YouTube's own sound is about ${youtube.audio_kbps || 130} kbps, so a higher bitrate makes a bigger file, not a better sound.`}
+              >
+                <RadioRow
+                  name="kbps"
+                  value={choice}
+                  onChange={pick}
+                  options={MP3_KBPS.map((kbps) => ({
+                    value: String(kbps),
+                    label: `${kbps} kbps${kbps === DEFAULT_KBPS ? " (recommended)" : ""}`,
+                    hint: youtube.duration ? `About ${formatSize(mp3Bytes(youtube.duration, kbps))}` : undefined,
+                  }))}
+                />
+              </Field>
+            )}
+            {youtube && !isMp3 && youtube.qualities.length > 0 && (
+              <Field
+                label="Quality"
+                hint="1080p is the highest, also for 4K videos. Every quality plays on phones, computers and TVs."
+              >
+                <RadioRow
+                  name="quality"
+                  value={choice}
+                  onChange={pick}
+                  options={youtube.qualities.map((option) => ({
+                    value: String(option.height),
+                    label: qualityName(option),
+                    hint: option.estimated_bytes ? `About ${formatSize(option.estimated_bytes)}` : undefined,
+                  }))}
+                />
+              </Field>
+            )}
+
             <SubmitButton
               label={
                 saved
                   ? "SAVE AGAIN"
-                  : isPost
-                    ? "DOWNLOAD POST"
-                    : isPhoto
-                      ? "DOWNLOAD PHOTO"
-                      : "DOWNLOAD VIDEO"
+                  : isMp3
+                    ? "DOWNLOAD MP3"
+                    : quality
+                      ? `DOWNLOAD ${quality.label.toUpperCase()}`
+                      : isPost && !isThreads
+                        ? `DOWNLOAD ${thing.toUpperCase()}`
+                        : isPhoto
+                          ? "DOWNLOAD PHOTO"
+                          : "DOWNLOAD VIDEO"
               }
               busy={busy}
+              disabled={!ready}
               busyLabel={
                 progress
                   ? `Downloading ${progress.percent}%${progress.secondsLeft === null ? "" : ` · ${progress.secondsLeft} s left`}`
-                  : "Preparing…"
+                  : fromYouTube
+                    ? "Getting it from YouTube… big videos take a few minutes"
+                    : "Preparing…"
               }
               onClick={download}
             />
@@ -361,7 +474,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
             <span className="tile h-14 w-14">
               <CloudDownload size={26} strokeWidth={1.9} aria-hidden />
             </span>
-            <p className="text-sm text-muted">Paste a link and the post shows up here.</p>
+            <p className="text-sm text-muted">Paste a link and the {thing} shows up here.</p>
           </div>
         )}
       </div>

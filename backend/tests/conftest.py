@@ -274,6 +274,18 @@ def _isolate_audit_log(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(settings, "audit_log_file", audit)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_people(tmp_path_factory, monkeypatch):
+    """Keep tests out of the real people list, and start each one with an empty list."""
+    from app.config import settings
+    from app.services.people_service import people_registry
+
+    monkeypatch.setattr(settings, "people_file", tmp_path_factory.mktemp("people") / "people.json")
+    people_registry.reset()
+    yield
+    people_registry.reset()
+
+
 @pytest.fixture
 def workspace(tmp_path: Path, monkeypatch):
     """Point every service at an isolated workspace root."""

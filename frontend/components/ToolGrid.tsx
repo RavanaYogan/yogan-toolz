@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 
-import { CATEGORIES, TOOLS, toolsInDomain } from "@/lib/tools";
+import { CATEGORIES, TOOLS, hiddenFromPublic, toolsInDomain } from "@/lib/tools";
 import type { Category, Domain, Tool } from "@/lib/tools";
 
 type Filter = Category | "All";
@@ -194,7 +194,7 @@ function Segmented({
  * prop. The client resolves the list from the shared registry instead.
  */
 export default function ToolGrid({ domain }: { domain?: Domain }) {
-  const tools = domain ? toolsInDomain(domain) : TOOLS;
+  const tools = domain ? toolsInDomain(domain, true) : TOOLS;
   const [filter, setFilter] = useState<Filter>("All");
 
   // Only the categories present in this set: a hub with three tools should not
@@ -225,6 +225,7 @@ export default function ToolGrid({ domain }: { domain?: Domain }) {
           <div
             key={tool.slug}
             className="rise h-full"
+            data-admin-only={hiddenFromPublic(tool) || undefined}
             // Staggered by CSS, not by an observer: the cards are the page, and
             // they must not depend on an intersection callback to be visible.
             style={{ animationDelay: `${Math.min(index, 10) * 45}ms` }}

@@ -30,6 +30,7 @@ import jwt
 from fastapi import HTTPException, Request
 
 from app.config import settings
+from app.services.people_service import people_registry
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,8 @@ RATE_WINDOW_SECONDS = 60
 
 #: The verified user id for the request in flight. None when auth is off.
 current_owner: ContextVar[str | None] = ContextVar("current_owner", default=None)
+#: The signed-in user's email when it can be trusted for admin rights, else None.
+current_admin_email: ContextVar[str | None] = ContextVar("current_admin_email", default=None)
 
 _generated_download_secret = secrets.token_urlsafe(32)
 
@@ -199,7 +202,7 @@ def session_expiry(request: Request) -> int | None:
     if not settings.auth_required or not token or settings.seat_hours <= 0:
         return None
     claims = jwt.decode(token.strip(), options={"verify_signature": False})
-    if email_allowed(claims.get("email")):
+    if email_allowed(claims.get("email")) or people_registry.role(_admin_email(claims)):
         return None
     return int(sign_in_end(_signed_in_at(claims)))
 
@@ -209,6 +212,31 @@ def verify_access_token(token: str) -> str:
 
     Raises jwt.PyJWTError for a bad token, AccessDenied for an uninvited or unconfirmed
     email and SeatExpired when an open-seat sign-in has run out.
+    """
+    return verified_user(token)[0]
+
+
+#: OAuth sign-ins whose provider has checked the email address.
+VERIFYING_PROVIDERS = frozenset({"google", "github"})
+
+
+def _admin_email(claims: dict) -> str | None:
+    """The email to check against the admin list: only one known to be the user's.
+
+    Supabase marks an email verified once its link is clicked, and Google and GitHub
+    only hand over addresses they have checked. Anything else is not trusted with
+    admin rights, even where the invite list would let it in.
+    """
+    email = str(claims.get("email") or "").strip().lower()
+    verified = (claims.get("user_metadata") or {}).get("email_verified") is True
+    provider = str((claims.get("app_metadata") or {}).get("provider") or "")
+    return email if email and (verified or provider in VERIFYING_PROVIDERS) else None
+
+
+def verified_user(token: str) -> tuple[str, str | None]:
+    """The user id in a Supabase access token, and its email when it can be trusted for admin.
+
+    Raises as verify_access_token.
     """
     if settings.supabase_jwt_secret:
         key = settings.supabase_jwt_secret
@@ -234,11 +262,15 @@ def verify_access_token(token: str) -> str:
     # Supabase marks every address as verified, and this check finds nothing.
     if (claims.get("user_metadata") or {}).get("email_verified") is False:
         raise EmailUnconfirmed(claims["sub"])
-    if not email_allowed(email) and not seat_registry.admit(
-        claims["sub"], email, _signed_in_at(claims)
+    trusted = _admin_email(claims)
+    # Someone on the people list is in, as if invited, before any seat is taken.
+    if (
+        not email_allowed(email)
+        and people_registry.role(trusted) is None
+        and not seat_registry.admit(claims["sub"], email, _signed_in_at(claims))
     ):
         raise AccessDenied(claims["sub"])
-    return claims["sub"]
+    return claims["sub"], trusted
 
 
 def bearer_owner(request: Request) -> str | None:
@@ -251,13 +283,15 @@ def bearer_owner(request: Request) -> str | None:
     if scheme.lower() != "bearer" or not token:
         return None
     try:
-        return verify_access_token(token.strip())
+        owner, email = verified_user(token.strip())
     except jwt.PyJWTError as exc:
         logger.info(
             "Access token rejected",
             extra={"event": "auth.rejected", "reason": type(exc).__name__},
         )
         return None
+    request.state.admin_email = email
+    return owner
 
 
 class RateLimiter:
@@ -342,8 +376,33 @@ async def require_user(request: Request) -> None:
     """
     if not settings.auth_required:
         current_owner.set(None)
+        current_admin_email.set(None)
         return
     current_owner.set(getattr(request.state, "owner", None) or await authenticate(request))
+    current_admin_email.set(getattr(request.state, "admin_email", None))
+
+
+ADMINS_ONLY = "This tool is for admins only."
+
+
+def is_admin() -> bool:
+    """True for a signed-in admin, and for everyone when no sign-in is required (your own computer).
+
+    Admins are the owners in admin_emails and whoever an admin made one on the people list.
+    """
+    if not settings.auth_required:
+        return True
+    return people_registry.role(current_admin_email.get()) == "admin"
+
+
+def require_admin() -> None:
+    """Refuse anyone but an admin, with 403."""
+    if not is_admin():
+        logger.warning(
+            "Admin tool refused",
+            extra={"event": "auth.not_admin", "owner": current_owner.get()},
+        )
+        raise HTTPException(status_code=403, detail=ADMINS_ONLY)
 
 
 def _download_secret() -> bytes:

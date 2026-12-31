@@ -15,7 +15,7 @@ Companion documents:
 ## 1. What this is
 
 A local-first document, image and video toolkit. A browser UI on `:3000`, a
-FastAPI service on `:8000`, and 63 tools that process files entirely on the
+FastAPI service on `:8000`, and 67 tools that process files entirely on the
 machine they were opened on.
 
 The design thesis is one sentence: **your files never leave your machine.** No
@@ -23,12 +23,12 @@ cloud, no API keys, no telemetry, no account, no database. Two planned tools
 that would have needed an LLM (AI Summarizer, Translate) were removed rather
 than send documents to a third party.
 
-Three tools reach the internet by definition. **Pinterest download**,
-**Instagram Reels download** and **Instagram Post download**, grouped in the
-Social hub, fetch from those platforms. They retrieve and never send - no
+Seven tools reach the internet by definition. **YouTube download**, **YouTube to
+MP3**, **Pinterest download**, **Instagram Reels download**, **Instagram Post
+download**, **Instagram Story download** and **Threads video download**, grouped in the Social hub, fetch from those platforms. They retrieve and never send - no
 document, no filename, no identifier of yours - and they are the only outbound
 paths in the application. One flag (`YOGAN_ENABLE_DOWNLOADS` /
-`NEXT_PUBLIC_ENABLE_DOWNLOADS`) switches all three off; the old
+`NEXT_PUBLIC_ENABLE_DOWNLOADS`) switches all seven off; the old
 `YOGAN_ENABLE_YOUTUBE` / `NEXT_PUBLIC_ENABLE_YOUTUBE` names are still read as a
 fallback.
 
@@ -41,12 +41,12 @@ PDF" processor.
 
 | | |
 |---|---|
-| Tools | 63 - 23 PDF, 11 image, 10 video, 9 audio, 7 file, 3 social |
+| Tools | 67 - 23 PDF, 11 image, 10 video, 9 audio, 7 file, 7 social |
 | Backend | Python 3.12, FastAPI, ~6,400 lines in `backend/src` |
-| Tests | 736 collected, 736 pass |
+| Tests | 882 collected |
 | Frontend | Next.js 16, React 19, ~3,600 lines, 44 static routes |
 | External services | none |
-| Outbound network calls | the three social downloaders, behind one flag |
+| Outbound network calls | the seven social downloaders, behind one flag |
 | Persistent storage | none — files expire on a TTL |
 
 ---
@@ -173,8 +173,12 @@ backend/src/app/
     image_service.py       image load/save, EXIF orientation, alpha handling,
                            encoder options, OpenCV array bridge
     ffmpeg_service.py      the one ffmpeg subprocess runner
-    social_video_service.py  the only networked code: per-platform host
-                           allowlist, probe, download, shared network limits
+    social_video_service.py  networked code: per-platform host allowlist,
+                           probe, download, shared network limits
+    youtube_service.py     networked code: YouTube link to video id, quality
+                           ladder, stream picking, video and sound download
+    threads_service.py     networked code: Threads link to post code, reads the
+                           post out of its public page, video download
     page_selection.py      the "1-5, 8" range syntax, shared by every page tool
     overlay_service.py     reportlab-drawn overlays merged onto pages with pypdf,
                            shared by Add page numbers and Add watermark
@@ -313,7 +317,7 @@ raises `KeyError` at runtime.
 
 ---
 
-## 5. The 63 tools
+## 5. The 67 tools
 
 Every row is a shipped vertical: processor, tests, schema, endpoint, page and
 registry entry. A tool lives on the hub for the file you *bring* it, not the file
@@ -549,8 +553,13 @@ only if the post has a video, with a `match_filter` that skips photo slides
 the whole carousel). Photos are fetched directly, only from `*.fbcdn.net` and
 `*.cdninstagram.com` over HTTPS, capped at 50 MB, and re-saved as JPEG. One
 slide comes back as `.mp4` or `.jpg`; several come back as a ZIP in slide order.
-Instagram Stories are not supported: they always need a logged-in session, and
-YOGAN-Toolz reads no cookies.
+**Instagram Story download** reuses this path with `story=True`: the link must be
+`/stories/<user>[/<id>]` or `/stories/highlights/<id>`, yt-dlp runs with only the
+`instagram:story` extractor, and it signs in with the cookies file at
+`YOGAN_INSTAGRAM_COOKIES_FILE`, copied to a private temporary folder per call
+because yt-dlp writes the cookie jar back. Unset, the tool says it is not set up.
+yt-dlp lists only the videos of a story, so photo stories are skipped. It is an
+admin tool (section 5.7).
 
 The preview thumbnail comes from Instagram's servers too when there are
 `direct_urls`. Otherwise it is fetched **server-side**, scaled down to 480 pixels
@@ -570,6 +579,97 @@ file, for the size and length shown on the page.
 **Legal position, stated plainly:** redistributing someone else's work
 infringes copyright, so save your own content or content you have permission to
 keep. Off on hosted deployments with `YOGAN_ENABLE_DOWNLOADS=false`.
+
+### 5.5 YouTube download and YouTube to MP3
+
+[youtube_service.py](backend/src/app/services/youtube_service.py) reuses the
+social video service's limits and kept lookups, with YouTube's own rules on top:
+
+- **One video, by id.** The link must be on a YouTube host (full match). The
+  11-character video id is read out of it (`watch?v=`, `youtu.be/`, `/shorts/`,
+  `/live/`, `/embed/`) and yt-dlp only ever sees `https://www.youtube.com/watch?v=<id>`,
+  with `allowed_extractors=["youtube"]` and `noplaylist`. Playlist and channel
+  links are refused, so one paste can never become many downloads.
+- **Deno solves YouTube's JavaScript puzzle.** yt-dlp needs a JavaScript runtime
+  and the `yt-dlp-ejs` solver to unlock YouTube's stream addresses; without them
+  only low qualities appear. Both are Python dependencies (`deno` ships the
+  official binary), handed to yt-dlp as `js_runtimes`. Deno runs the solver in its
+  sandbox; nothing is downloaded at run time.
+- **Exactly the quality picked.** The lookup lists the qualities the video really
+  has, by YouTube's own names (`1080p60 HDR` is 1080p), from 1080p down to 360p,
+  or 240p and 144p for old uploads with nothing better. 1080p is the highest, also
+  for a 4K video. Per quality it takes, in order: a picture-only stream, the normal
+  version before HDR, H.264 (plays everywhere) before VP9 before AV1, the higher
+  frame rate, the larger file. m3u8 copies and the volume-levelled DRC sound are skipped. The
+  picture is joined with the AAC sound into an MP4 without re-encoding, and the
+  processor deletes the file unless it decodes at the size of the stream picked.
+- **MP3.** The best sound stream is encoded with LAME at 320, 256, 192 (default)
+  or 128 kbps, tagged with the title and channel, and decoded once to check it.
+- **The earlier pick is dropped.** Reading a video already makes yt-dlp pick its
+  default streams and copy them to the top of the details. Kept there, a
+  download of the sound alone would fetch that old pick, so `_unpicked` removes
+  them before every download.
+- **Bigger limits:** 4 GB and 30 minutes per download, since an hour at 1080p
+  can pass 1 GB. Live and upcoming streams are refused.
+
+The browser never contacts YouTube: the preview comes inlined from the server,
+and the file comes from the API. Files over 500 MB skip the in-memory download
+in pieces and go straight to the browser's own download, so a phone does not
+hold gigabytes in memory.
+
+### 5.6 Threads video download
+
+yt-dlp has no Threads extractor, so
+[threads_service.py](backend/src/app/services/threads_service.py) reads the post
+itself. The link must be on `threads.com` or `threads.net` (full match) and hold
+one post code (`/@user/post/<code>` or `/t/<code>`). Only
+`https://www.threads.com/t/<code>` is ever fetched, a redirect is followed only to
+that same host, and the page is capped at 12 MB.
+
+- **The post comes out of the page's own JSON.** Threads puts it there for
+  signed-out visitors. The page also holds replies and other posts, so only the
+  object with the link's code counts.
+- **Videos only.** A carousel's photos are skipped. An Instagram video shared in
+  the post (`linked_inline_media`) is used when the post has none of its own. A
+  video inside a quoted post is not: the message says to open that post.
+- **Straight from Meta's servers.** The files sit on the same servers as
+  Instagram's, so the browser fetches them itself as in 5.4, and the API makes the
+  file only when that fails. Threads serves a finished H.264 file with sound,
+  usually 720p; its 1080p version is VP9 in separate streams and is not used.
+- **When Threads changes its page,** no post is found and the tool says it could
+  not be read. `test_threads.py` holds a page in the current shape.
+
+### 5.7 Admin tools
+
+YouTube download and Instagram Story download are for admins only on a hosted
+deployment; YouTube to MP3 and every other tool stay open to every signed-in user.
+The admins are the owners in `YOGAN_ADMIN_EMAILS` (exact addresses, any case;
+a domain entry admits nobody) and whoever an admin makes one on the site. An address counts only when the sign-in proves it
+is the user's own: Supabase marks it `email_verified`, or the account came from
+Google or GitHub. `require_admin()` in
+[auth_service.py](backend/src/app/services/auth_service.py) answers 403 to
+everyone else, on `/youtube-download`, `/instagram-story-info` and
+`/instagram-story-download`. `GET /session` returns `admin`, and the site hides
+the two tools from everyone else's lists, keeps them out of the sitemap, counts
+and search data, and marks their pages `noindex`. The page is only a convenience:
+the API checks every call. Self-hosted, with sign-in off, everyone is the admin.
+
+**Manage people** (`/admin/people`, in the account menu of admins only) lets an
+admin add an address as a normal user or an admin, change it, or remove it.
+[people_service.py](backend/src/app/services/people_service.py) keeps the list in
+`YOGAN_PEOPLE_FILE` (default `people.json` next to `seats.json`, created 0600),
+written atomically and read on every sign-in, so a change works from the next
+request. An entry also lets its address in on an invite-only site, as an invite
+would, before any open seat is taken. The owners are listed but can only be
+changed on the server, and nobody can change their own access, so the site can
+never lose its last admin. An unreadable file grants nothing and is never
+overwritten. The logs record the acting admin's id and the role, never addresses.
+
+```
+GET  /admin/people          -> {people: [{email, role: user|admin, owner}], you}
+PUT  /admin/people          {email, role}  add or change
+POST /admin/people/remove   {email}        the address in the body, never the URL
+```
 
 ---
 
@@ -646,12 +746,19 @@ POST /tools/crop-video         {file_id, x, y, width, height}
 POST /tools/reverse-video      {file_id}
 POST /tools/speed-video        {file_id, factor}       0.25-4.0
 POST /tools/folder-to-zip      {entries: [{file_id, path}], output_filename?}
+POST /tools/youtube-info       {url} -> {title, uploader, duration, thumbnail, filename, size_bytes, qualities: [{height, label, width, fps, hdr, estimated_bytes}], audio_kbps}
+POST /tools/youtube-download   {url, height: 1080|720|480|360|240|144}  .mp4  (admins)
+POST /tools/youtube-mp3        {url, kbps: 320|256|192|128 = 192}  .mp3
 POST /tools/pinterest-info     {url} -> {title, uploader, duration, thumbnail, height, kind, width, direct_urls, filename, size_bytes}
 POST /tools/pinterest-download {url}  video pin: .mp4, photo pin: .jpg
 POST /tools/instagram-reels-info     {url} -> the same fields
 POST /tools/instagram-reels-download {url}
 POST /tools/instagram-post-info      {url} -> {title, uploader, duration, thumbnail, items[{kind, width, height}], direct_urls, filename, size_bytes}
 POST /tools/instagram-post-download  {url}  one slide: .mp4 or .jpg, several: .zip
+POST /tools/instagram-story-info     {url} -> the same fields as instagram-post-info  (admins)
+POST /tools/instagram-story-download {url}  one video: .mp4, several: .zip  (admins)
+POST /tools/threads-info             {url} -> the same fields as instagram-post-info, videos only
+POST /tools/threads-download         {url}  one video: .mp4, several: .zip
 ```
 
 ### Results and health
@@ -705,7 +812,7 @@ Six hubs, chosen by **what you bring**, not what you get back:
 | `/videos` | 10 video tools |
 | `/audio` | 9 audio tools |
 | `/files` | 2 file tools |
-| `/social` | 3 social downloaders: Pinterest, Instagram Reels, Instagram Post |
+| `/social` | 7 social downloaders: YouTube, YouTube to MP3, Pinterest, Instagram Reels, Instagram Post, Instagram Story, Threads |
 | `/<slug>` | one page per tool |
 
 All of this is driven by a single registry,
@@ -800,6 +907,9 @@ HTML and EPUB to PDF tests skip themselves when Pango is missing.
 
 | File | Tests | Covers |
 |---|---|---|
+| `test_youtube.py` | 54 | YouTube link forms and hostile links, plain watch link only, Deno handed over, stream picking (SDR, H.264, VP9, no m3u8 or DRC), nothing above 1080p, low qualities, live streams, readable errors, the earlier pick dropped, one lookup, quality check, MP3 encoding, endpoints |
+| `test_threads.py` | 43 | Threads link forms and hostile links, redirects only to Threads, the right post out of the page, carousels, shared Instagram videos, no video, missing posts, size limits, one lookup, no other hosts, MP4 and ZIP endpoints |
+| `test_admin_tools.py` | 49 | who counts as an admin (verified address, Google or GitHub, no domain entries), 403 for everyone else on the admin tools, Manage people (admins only, owners and yourself fixed, full addresses only, invite-only access, kept across restarts, unreadable file left alone), YouTube to MP3 open to every signed-in user, Story links, Story off without cookies, a private copy of the cookies per call, readable Story errors |
 | `test_social_video.py` | 123 | per-platform URL allowlist, hostile URLs, short links, photo pins, post carousels, reel quality, reused lookups, direct files, sizes and lengths |
 | `test_request_limits.py` | 76 | sign-in, size and stalled uploads checked before and while the body arrives, work limits, download size and time, giant pages, redaction whatever the page size, playlists, thumbnail hosts |
 | `test_image_processors.py` | 48 | the ten image processors |

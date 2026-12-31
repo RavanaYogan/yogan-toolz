@@ -90,7 +90,17 @@ export default function PrivacyPage() {
         <li>
           Instagram: only in the Instagram tools. Your browser fetches the preview and the files
           straight from Instagram&apos;s servers, so Instagram sees your IP address, as it does
-          when you open a post there.
+          when you open a post there. The Instagram Story tool, for the site&apos;s admins only,
+          reads stories with the site owner&apos;s Instagram login, never yours.
+        </li>
+        <li>
+          Threads: only in the Threads tool. Our server reads the post&apos;s public page, and your
+          browser fetches the preview and the videos straight from the servers Threads shares with
+          Instagram, which see your IP address, as they do when you open a post there.
+        </li>
+        <li>
+          YouTube: only in the YouTube tools. Our server fetches the video, the sound and the
+          preview from YouTube, so YouTube sees the server&apos;s IP address, not yours.
         </li>
       </ul>
 

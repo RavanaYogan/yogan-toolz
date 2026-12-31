@@ -12,6 +12,8 @@ type Props = {
   slug?: string;
   /** False for tools that work in the browser alone, like PDF Reader: no sign-in needed. */
   requiresSignIn?: boolean;
+  /** For admins only, for a page that is not a tool. Tools say so in lib/tools.ts. */
+  adminOnly?: boolean;
   children: ReactNode;
 };
 
@@ -20,6 +22,7 @@ export default function ToolShell({
   description,
   slug,
   requiresSignIn = true,
+  adminOnly = false,
   children,
 }: Props) {
   const tool = slug ? TOOLS.find((entry) => entry.slug === slug) : undefined;
@@ -48,7 +51,7 @@ export default function ToolShell({
       </div>
 
       <div className="mt-10">
-        {requiresSignIn ? <AuthGate>{children}</AuthGate> : children}
+        {requiresSignIn ? <AuthGate adminOnly={adminOnly || tool?.adminOnly}>{children}</AuthGate> : children}
       </div>
     </main>
   );

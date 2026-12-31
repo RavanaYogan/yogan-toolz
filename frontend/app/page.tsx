@@ -5,7 +5,7 @@ import { DOMAIN_ICONS } from "@/components/HubHeader";
 import Wordmark from "@/components/Wordmark";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { HOSTED, INVITE_ONLY, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
-import { DOMAIN_META, LIVE_DOMAINS, TOOLS, toolsInDomain } from "@/lib/tools";
+import { DOMAIN_META, LIVE_DOMAINS, PUBLIC_TOOLS, toolsInDomain } from "@/lib/tools";
 import type { Domain } from "@/lib/tools";
 import type { Tool } from "@/lib/tools";
 
@@ -68,7 +68,7 @@ const FAQ = [
 
 function pick(slugs: string[]): Tool[] {
   return slugs
-    .map((slug) => TOOLS.find((tool) => tool.slug === slug))
+    .map((slug) => PUBLIC_TOOLS.find((tool) => tool.slug === slug))
     .filter((tool): tool is Tool => Boolean(tool?.available));
 }
 
@@ -124,7 +124,7 @@ function HubCard({ domain }: { domain: Domain }) {
 }
 
 export default function Home() {
-  const available = TOOLS.filter((tool) => tool.available);
+  const available = PUBLIC_TOOLS.filter((tool) => tool.available);
   const popular = pick(POPULAR_SLUGS);
 
   const structuredData = [

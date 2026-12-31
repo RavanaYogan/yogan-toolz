@@ -60,7 +60,7 @@ const nextConfig: NextConfig = {
       source,
       destination: "/pdf",
       permanent: true,
-    })).concat({ source: "/youtube-download", destination: "/social", permanent: true });
+    }));
   },
 };
 
