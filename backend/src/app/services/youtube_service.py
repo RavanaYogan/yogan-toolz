@@ -1,14 +1,14 @@
 """YouTube video and MP3 download, via yt-dlp.
 
-The video tool offers each quality from 8K down to 360p that a video really has,
-and the download comes out at exactly that quality. Above 360p YouTube serves
-picture and sound as separate streams, so a download takes one of each and joins
-them into an MP4 with the bundled ffmpeg, without re-encoding. Which picture stream
-is taken matters as much as its size:
+The video tool offers each quality from 1080p down to 360p that a video really has,
+and the download comes out at exactly that quality. 1080p is the highest on purpose,
+also for a 4K video: it is the last quality that YouTube has as H.264, and a 4K file
+is about five times the size. Above 360p YouTube serves picture and sound as separate
+streams, so a download takes one of each and joins them into an MP4 with the bundled
+ffmpeg, without re-encoding. Which picture stream is taken matters as much as its size:
 
 - the ordinary (SDR) version before HDR, which looks washed out on most screens;
-- up to 1080p, H.264, which plays on every device; above that YouTube only has
-  VP9 and AV1, and VP9 plays on more of them;
+- H.264, which plays on every device, then VP9, which plays on more of them than AV1;
 - the plain HTTPS streams, which carry YouTube's own quality names.
 
 The MP3 tool takes the best sound stream; the processor encodes it at the bitrate
@@ -39,13 +39,10 @@ from app.services.validation_service import ValidationError
 logger = logging.getLogger(__name__)
 
 #: The qualities offered, highest first, by the height YouTube names them after.
-QUALITY_LADDER = (4320, 2160, 1440, 1080, 720, 480, 360)
+QUALITY_LADDER = (1080, 720, 480, 360)
 #: Offered only for old uploads that have nothing from 360p up.
 LOW_RUNGS = (240, 144)
 QUALITY_LABELS = {
-    4320: "8K",
-    2160: "4K",
-    1440: "1440p",
     1080: "1080p",
     720: "720p",
     480: "480p",
@@ -55,13 +52,11 @@ QUALITY_LABELS = {
 }
 #: MP3 bitrates offered, in kbit/s.
 MP3_KBPS = (320, 256, 192, 128)
-#: Up to this quality the H.264 stream is taken, since it plays on every device.
-H264_UP_TO = 1080
-#: Picture codecs by preference above H264_UP_TO: VP9 plays on more devices than AV1.
+#: Picture codecs by preference: H.264 plays on every device, VP9 on more than AV1.
 CODEC_ORDER = ("avc1", "vp9", "vp09", "av01")
 
-#: A 4K video runs to about 1 GB per 10 minutes, so YouTube gets a bigger cap and
-#: more time than the other social tools.
+#: YouTube videos run to hours, and an hour at 1080p to over 1 GB, so YouTube gets a
+#: bigger cap and more time than the other social tools.
 MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024 * 1024
 DOWNLOAD_SECONDS = 1800
 
@@ -80,7 +75,7 @@ HOSTS = frozenset(
 #: First path parts that are followed by the video id: /shorts/<id>, /live/<id>...
 ID_PATHS = frozenset({"shorts", "live", "embed", "v"})
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
-#: YouTube's names for its qualities: "2160p60 HDR" is 2160.
+#: YouTube's names for its qualities: "1080p60 HDR" is 1080.
 QUALITY_NAME = re.compile(r"(\d{3,4})p")
 #: Preview images come from YouTube's image servers only.
 THUMBNAIL_SUFFIXES = (".ytimg.com",)
@@ -253,7 +248,7 @@ def _is_drc(entry: dict) -> bool:
 
 
 def _rung(entry: dict) -> int | None:
-    """The quality a picture stream counts as, by YouTube's own name for it."""
+    """The quality a picture stream counts as, by YouTube's own name for it. None above 1080p."""
     if entry.get("vcodec") in (None, "none") or entry.get("protocol") != "https":
         return None
     if match := QUALITY_NAME.match(str(entry.get("format_note") or "")):
@@ -264,10 +259,11 @@ def _rung(entry: dict) -> int | None:
     return value if value in QUALITY_LABELS else None
 
 
-def _codec_rank(entry: dict, rung: int) -> int:
+def _codec_rank(entry: dict) -> int:
     codec = str(entry.get("vcodec") or "").lower()
-    order = CODEC_ORDER if rung <= H264_UP_TO else CODEC_ORDER[1:]
-    return next((index for index, name in enumerate(order) if codec.startswith(name)), len(order))
+    return next(
+        (index for index, name in enumerate(CODEC_ORDER) if codec.startswith(name)), len(CODEC_ORDER)
+    )
 
 
 def _audio_streams(formats: list[dict]) -> list[dict]:
@@ -317,7 +313,7 @@ def _qualities(info: dict) -> list[Quality]:
             key=lambda entry: (
                 entry.get("acodec") not in (None, "none"),
                 (entry.get("dynamic_range") or "SDR") != "SDR",
-                _codec_rank(entry, rung),
+                _codec_rank(entry),
                 -float(entry.get("fps") or 0),
                 -_size(entry),
             ),

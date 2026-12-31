@@ -168,6 +168,13 @@ const YOUTUBE = (
   </>
 );
 
+/** Threads' looped @, sketched as one line of string. */
+const THREADS = (
+  <>
+    <path d="M20.6 9.2c-1-3.3-3.7-5.2-7.5-5.2-5.2 0-8.5 3.5-8.5 9.1 0 5.7 3.3 9.2 8.6 9.2 4 0 7.1-2.2 7.1-5.4 0-3-2.8-4.5-6.3-4.5-2.7 0-4.4 1.1-4.4 2.8 0 1.5 1.3 2.5 3 2.5 2.5 0 3.9-1.7 3.9-4.7 0-2.7-1.3-4.2-3.5-4.2-1.4 0-2.5.5-3.2 1.6" />
+  </>
+);
+
 /** Pinterest's circled P, sketched, with the tail running out of the circle. */
 const PINTEREST = (
   <>
@@ -382,6 +389,7 @@ export const DOODLES: Record<string, DoodleIcon> = {
   "instagram-reels-download": doodle("instagram-reels-download", withSticker(INSTAGRAM, MARK.download)),
   "instagram-post-download": doodle("instagram-post-download", withSticker(INSTAGRAM, MARK.photo)),
   "instagram-story-download": doodle("instagram-story-download", withSticker(INSTAGRAM, MARK.eye)),
+  "threads-download": doodle("threads-download", withSticker(THREADS, MARK.download)),
   "video-to-gif": doodle("video-to-gif", withSticker(FILM, MARK.loop)),
   "trim-video": doodle("trim-video", withSticker(FILM, MARK.scissors)),
   "compress-video": doodle("compress-video", withSticker(FILM, MARK.compress)),

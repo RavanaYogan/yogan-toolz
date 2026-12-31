@@ -798,13 +798,24 @@ def probe_post(url: str, *, for_preview: bool = True, story: bool = False) -> Po
 
     With `story`, the link is a Story or Highlight; see `_extract_post`.
     """
-    info = _extract_post(url, None, story=story)
+    return describe_post(
+        _extract_post(url, None, story=story),
+        for_preview=for_preview,
+        nothing_found=(
+            NO_STORY_VIDEOS if story else "That Instagram post has no photos or videos to save."
+        ),
+        fallback_title=INSTAGRAM.fallback_title,
+    )
+
+
+def describe_post(
+    info: dict, *, for_preview: bool, nothing_found: str, fallback_title: str
+) -> PostInfo:
+    """A post's details from what was read of it. Threads posts, on the same servers, come here too."""
     slides = _post_items(info)
     items = [item for _, _, item in slides]
     if not items:
-        raise ValidationError(
-            NO_STORY_VIDEOS if story else "That Instagram post has no photos or videos to save."
-        )
+        raise ValidationError(nothing_found)
 
     cover = _largest_image(info) or next(
         (_largest_image(entry) for entry in info.get("entries") or [] if entry and _largest_image(entry)),
@@ -815,7 +826,7 @@ def probe_post(url: str, *, for_preview: bool = True, story: bool = False) -> Po
         direct_urls = []
     size_bytes, seconds = _size_and_length(direct_urls if for_preview else [])
     return PostInfo(
-        title=_first_line(info.get("description")) or str(info.get("title") or INSTAGRAM.fallback_title),
+        title=_first_line(info.get("description")) or str(info.get("title") or fallback_title),
         uploader=str(info.get("channel") or info.get("uploader") or ""),
         thumbnail=_preview(cover["url"] if cover and for_preview else None, direct_urls),
         items=items,

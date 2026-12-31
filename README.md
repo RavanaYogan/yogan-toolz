@@ -26,13 +26,13 @@
 
 <p align="center">
   <a href="https://yogan-toolz.vercel.app">
-    <img src="docs/images/yogan-toolz-cover.svg" alt="YOGAN-Toolz: drop in a PDF, image, video, audio file or folder, pick one of 66 tools, download a checked result" width="100%">
+    <img src="docs/images/yogan-toolz-cover.svg" alt="YOGAN-Toolz: drop in a PDF, image, video, audio file or folder, pick one of 67 tools, download a checked result" width="100%">
   </a>
 </p>
 
 ## What is YOGAN-Toolz?
 
-YOGAN-Toolz is a free, open-source set of 66 PDF, image, video, audio and social tools. Merge, split, compress, convert,
+YOGAN-Toolz is a free, open-source set of 67 PDF, image, video, audio and social tools. Merge, split, compress, convert,
 watermark, protect and unlock PDFs, edit images, cut videos and audio in the browser, or run
 the whole thing on your own computer so your files never leave it.
 
@@ -61,10 +61,10 @@ A private, self-hosted alternative to iLovePDF, Smallpdf and online file convert
   to video. Works with MP3, WAV, M4A, AAC, FLAC, OGG and more
 - **File tools (7):** Folder to ZIP, Files to ZIP, TXT to PDF, CSV to PDF, ZIP to PDF,
   HTML to PDF, EPUB to PDF
-- **Social tools (6):** YouTube download (8K, 4K or any quality down to 360p),
+- **Social tools (7):** YouTube download (1080p, 720p, 480p or 360p),
   YouTube to MP3 (128 to 320 kbps), Pinterest download (videos and photos),
   Instagram Reels download, Instagram Post download (photos, videos and carousels),
-  Instagram Story download (Stories and Highlights). On the hosted site, YouTube
+  Instagram Story download (Stories and Highlights), Threads video download. On the hosted site, YouTube
   download and Instagram Story download are for admins only
 - **Private by design:** when you run it yourself, every file is processed on your
   machine. No account, no cloud, no tracking. Files are deleted automatically after

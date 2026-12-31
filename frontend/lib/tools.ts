@@ -68,7 +68,7 @@ export const DOMAIN_META: Record<
     href: "/social",
     label: "Social",
     title: "Social tools",
-    blurb: "Save YouTube videos as MP3, and Pinterest pins and Instagram Reels and posts in full quality.",
+    blurb: "Save YouTube videos as MP3, and Pinterest pins, Instagram Reels and posts, and Threads videos.",
   },
 };
 
@@ -524,7 +524,7 @@ const ALL_TOOLS: Tool[] = [
     slug: "youtube-download",
     title: "YouTube download",
     description:
-      "Paste a YouTube link, pick 8K, 4K or any quality down to 360p, and save it as an MP4 with its sound.",
+      "Paste a YouTube link, pick 1080p, 720p, 480p or 360p, and save it as an MP4 with its sound.",
     category: "Social",
     domain: "social",
     icon: DOODLES["youtube-download"],
@@ -587,6 +587,16 @@ const ALL_TOOLS: Tool[] = [
     available: true,
     isNew: true,
     adminOnly: true,
+  },
+  {
+    slug: "threads-download",
+    title: "Threads video download",
+    description: "Paste a public Threads link and save its video as an MP4, or a ZIP when it has several.",
+    category: "Social",
+    domain: "social",
+    icon: DOODLES["threads-download"],
+    available: true,
+    isNew: true,
   },
   {
     slug: "video-to-gif",
@@ -817,6 +827,7 @@ export const DOWNLOADER_SLUGS = new Set([
   "instagram-reels-download",
   "instagram-post-download",
   "instagram-story-download",
+  "threads-download",
 ]);
 
 /** Every tool this deployment offers. */

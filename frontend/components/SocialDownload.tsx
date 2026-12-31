@@ -25,6 +25,7 @@ type Props = {
     | "instagram-reels-download"
     | "instagram-post-download"
     | "instagram-story-download"
+    | "threads-download"
     | "youtube-download"
     | "youtube-mp3";
   title: string;
@@ -42,8 +43,6 @@ const PIECES_UP_TO = 500 * MEGABYTE;
 /** The MP3 bitrates on offer, and the one picked first: YouTube's own sound is about 130 kbps. */
 const MP3_KBPS = [320, 256, 192, 128];
 const DEFAULT_KBPS = 192;
-/** The video quality picked first: the best up to 4K, since 8K runs to gigabytes. */
-const DEFAULT_HEIGHT_UP_TO = 2160;
 
 function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -62,10 +61,10 @@ function isYouTube(info: Info): info is YouTubeInfo {
   return "qualities" in info;
 }
 
-/** The first choice for a YouTube video: a height, or an MP3 bitrate. */
+/** The first choice for a YouTube video: its best quality, at most 1080p, or an MP3 bitrate. */
 function firstChoice(info: YouTubeInfo, isMp3: boolean): string {
   if (isMp3) return String(DEFAULT_KBPS);
-  const best = info.qualities.find((quality) => quality.height <= DEFAULT_HEIGHT_UP_TO) ?? info.qualities[0];
+  const best = info.qualities[0];
   return best ? String(best.height) : "";
 }
 
@@ -101,7 +100,7 @@ function summary(info: Info): string {
 /** `seconds` is null when the browser downloads the file by itself, so its end is unknown. */
 type Saved = { url: string; filename: string; seconds: number | null; isBackup: boolean };
 
-/** Paste a Pinterest or Instagram link, see the post, save what is in it. */
+/** Paste a link from a social platform, see the post, save what is in it. */
 export default function SocialDownload({ slug, title, description, platform, placeholder }: Props) {
   const [url, setUrl] = useState("");
   const [info, setInfo] = useState<Info | null>(null);
@@ -115,8 +114,9 @@ export default function SocialDownload({ slug, title, description, platform, pla
   /** Aborted when the link changes, so an answer for an older link is dropped. */
   const current = useRef<AbortController | null>(null);
   const isStory = slug === "instagram-story-download";
-  /** A Story comes back like a post: a list of items, saved as one file or a ZIP. */
-  const isPost = slug === "instagram-post-download" || isStory;
+  const isThreads = slug === "threads-download";
+  /** Stories and Threads posts come back alike: a list of items, saved as one file or a ZIP. */
+  const isPost = slug === "instagram-post-download" || isStory || isThreads;
   const isMp3 = slug === "youtube-mp3";
   const fromYouTube = slug === "youtube-download" || isMp3;
   const isPhoto = info !== null && "kind" in info && info.kind === "image";
@@ -349,7 +349,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
           <p className="mt-2 text-xs text-faint">
             {isStory
               ? "Stories and Highlights this server's Instagram account can see. Videos only, photo stories are skipped."
-              : `Public ${platform} ${thing}s only.`}{" "}
+              : `Public ${platform} ${thing}s only.${isThreads ? " Videos only, photos are skipped." : ""}`}{" "}
             This tool does not fetch arbitrary URLs. Save your own {isStory ? "stories" : `${thing}s`} or ones
             you have permission to keep.
           </p>
@@ -418,7 +418,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
             {youtube && !isMp3 && youtube.qualities.length > 0 && (
               <Field
                 label="Quality"
-                hint="Up to 1080p the video plays on every device. 1440p and 4K come as VP9, which phones and most players play; HDR looks dull on screens without HDR."
+                hint="1080p is the highest, also for 4K videos. Every quality plays on phones, computers and TVs."
               >
                 <RadioRow
                   name="quality"
@@ -441,7 +441,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
                     ? "DOWNLOAD MP3"
                     : quality
                       ? `DOWNLOAD ${quality.label.toUpperCase()}`
-                      : isPost
+                      : isPost && !isThreads
                         ? `DOWNLOAD ${thing.toUpperCase()}`
                         : isPhoto
                           ? "DOWNLOAD PHOTO"

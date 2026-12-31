@@ -61,7 +61,7 @@ Backend (`backend/pyproject.toml`, pinned by `backend/uv.lock`):
 | `opencv-python-headless` | Remove background, Remove watermark, Auto enhance, Denoise, Upscale sharpening; bundles its own libs, no system package |
 | `numpy` | the array bridge between Pillow and OpenCV in `image_service`. Arrives with opencv anyway; declared because the code imports it directly |
 | `rapidocr`, `onnxruntime` | OCR PDF: PP-OCR text detection and recognition on the CPU. Pip wheels only, no Tesseract; the English model is vendored in `backend/src/app/models/ocr` |
-| `yt-dlp` | YouTube, Pinterest and Instagram download, the only networked tools (section 13) |
+| `yt-dlp` | YouTube, Pinterest and Instagram download; with Threads, the only networked tools (section 13) |
 | `pytest`, `httpx` | dev group: test runner and the API test client |
 
 Everything else in `uv.lock` is transitive - `pydantic`, `starlette` and friends
@@ -474,7 +474,7 @@ the formatter scrubs any key named password/secret/token as a backstop.
 
 ## 12. Current status
 
-66 tools, all working end-to-end. The catalog is closed: every card does
+67 tools, all working end-to-end. The catalog is closed: every card does
 something. Office conversions, Scan to PDF, and the LLM tools (AI Summarizer,
 Translate) were removed — the last two because they would have sent documents to
 a third-party API. OCR PDF and PDF to PDF/A were removed later, along with the
@@ -530,21 +530,21 @@ audit event, and no password reaches a log or a response.
 Nothing is pending. If you want another tool, add the vertical per section 8 and
 flip `available` last.
 
-## 13. YouTube, Pinterest and Instagram downloaders: the networked tools
+## 13. YouTube, Pinterest, Instagram and Threads downloaders: the networked tools
 
 Every other tool in this repo works on a file you already have. YouTube
 download, YouTube to MP3, Pinterest download, Instagram Reels download,
-Instagram Post download and Instagram Story download, grouped in the Social hub at `/social`, fetch instead, which makes them the only exceptions to
+Instagram Post download, Instagram Story download and Threads video download, grouped in the Social hub at `/social`, fetch instead, which makes them the only exceptions to
 the offline guarantee and worth understanding before you run or ship them.
 
 ### What they do and do not send
 
-They **retrieve** from YouTube, Pinterest and Instagram. They upload nothing: no
+They **retrieve** from YouTube, Pinterest, Instagram and Threads. They upload nothing: no
 document, no filename, no identifier of yours. The outbound traffic is the
 metadata lookup, the preview thumbnail, and the media itself. Your IP address is
 visible to the platform, as it would be visiting the site in a browser.
 
-For Instagram, the visitor's browser fetches the preview and the files straight
+For Instagram and Threads, the visitor's browser fetches the preview and the files straight
 from Instagram's servers, so Instagram sees the visitor's IP address too. That is
 deliberate: the hosted API's tunnel is slow, and Instagram's servers are not. The
 API makes the file itself only when that fails. For Pinterest, everything goes
@@ -580,7 +580,7 @@ a list of hostile URLs. Do not relax it into a substring check.
 
 | Guard | Value | Why |
 |---|---|---|
-| `MAX_DOWNLOAD_BYTES` | 1 GB, YouTube 4 GB | a long video would fill the workspace. Counted while the videos of a post arrive. A 4K video runs to about 1 GB per 10 minutes |
+| `MAX_DOWNLOAD_BYTES` | 1 GB, YouTube 4 GB | a long video would fill the workspace. Counted while the videos of a post arrive. An hour of YouTube at 1080p can pass 1 GB |
 | `MAX_IMAGE_BYTES` | 50 MB | per photo |
 | `NETWORK_TIMEOUT_SECONDS` | 30 | per-socket read timeout, so a stalled connection aborts |
 | `LOOKUP_SECONDS`, `DOWNLOAD_SECONDS` | 60, 300 (YouTube 1800) | most time yt-dlp may take for one lookup or download. Short links, previews and photos come on top |
@@ -589,7 +589,7 @@ a list of hostile URLs. Do not relax it into a substring check.
 
 ### Turning them off
 
-One flag turns off all six: `YOGAN_ENABLE_DOWNLOADS=false` on the API and
+One flag turns off all seven: `YOGAN_ENABLE_DOWNLOADS=false` on the API and
 `NEXT_PUBLIC_ENABLE_DOWNLOADS=false` on the frontend. The old
 `YOGAN_ENABLE_YOUTUBE` / `NEXT_PUBLIC_ENABLE_YOUTUBE` names are still read as a
 fallback, so existing deployments keep their setting.

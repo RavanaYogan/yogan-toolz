@@ -1,13 +1,13 @@
 # YOGAN-Toolz: the complete tool reference
 
-66 tools across six hubs: **PDF**, **Images**, **Videos**, **Audio**, **Files**,
+67 tools across six hubs: **PDF**, **Images**, **Videos**, **Audio**, **Files**,
 **Social**. No cloud, no API
 keys, no telemetry, no account — the files you process never leave the computer
 they were opened on.
 
-Six tools reach the internet by definition: **YouTube download**, **YouTube to
+Seven tools reach the internet by definition: **YouTube download**, **YouTube to
 MP3**, **Pinterest download**, **Instagram Reels download**, **Instagram Post
-download** and **Instagram Story download** fetch from those platforms. They send nothing of yours. Every other tool makes no network call at
+download**, **Instagram Story download** and **Threads video download** fetch from those platforms. They send nothing of yours. Every other tool makes no network call at
 all.
 
 A tool lives on the hub for the file you *bring* it, not the file it returns:
@@ -156,7 +156,7 @@ bound each tool's controls.
 | **HTML to PDF** | Turns a saved web page or HTML file into a PDF, keeping its styles and layout. Pictures embedded in the file are kept; links to other files or websites are never fetched. | Page size: as the page asks, A4, A5, Letter |
 | **EPUB to PDF** | Turns a DRM-free e-book into a PDF, chapters in reading order with the book's own pictures and styles. Copy-protected books are refused. | Page size: A5, A4, Letter |
 
-## Social (6)
+## Social (7)
 
 Paste a link to a **public** post; no login and no cookies are used, except by
 Instagram Story download, which signs in with the server owner's Instagram cookies.
@@ -169,12 +169,13 @@ your own posts or ones you have permission to keep.
 
 | Tool | What it does | Options |
 |---|---|---|
-| **YouTube download** | Paste a video, Short or `youtu.be` link, pick a quality the video really has (8K, 4K, 1440p, 1080p, 720p, 480p, 360p), and save an MP4 with its sound at exactly that quality. Up to 1080p it takes H.264, which plays everywhere; above that VP9. The normal version is taken before HDR. The saved file is re-opened and deleted if it is not at the quality picked. Playlists, channels and live streams are refused. | YouTube links only; 4 GB cap, 30 minutes |
+| **YouTube download** | Paste a video, Short or `youtu.be` link, pick a quality the video really has (1080p, 720p, 480p, 360p), and save an MP4 with its sound at exactly that quality. 1080p is the highest, also for a 4K video. It takes H.264, which plays everywhere. The normal version is taken before HDR. The saved file is re-opened and deleted if it is not at the quality picked. Playlists, channels and live streams are refused. | YouTube links only; 4 GB cap, 30 minutes |
 | **YouTube to MP3** | Paste a YouTube link and save its sound as an MP3 tagged with the title and channel. YouTube's own sound is about 130 kbps, so 192 is the default. | 320, 256, 192 or 128 kbps |
 | **Pinterest download** | Paste a pin link (or a `pin.it` share link) and save its video as an MP4, or its photo as a full-size JPG. The finished video is re-opened and deleted if it has no picture. | Pinterest links only; 1 GB cap |
 | **Instagram Reels download** | Paste a public Reel link and save it as an MP4 with its sound, at full quality. | Instagram links only; 1 GB cap |
 | **Instagram Post download** | Paste a public post link and save every photo and video in it: one slide comes back as an MP4 or JPG, a carousel as a ZIP in slide order. Stories are not supported, since they always need a login. | Instagram links only |
 | **Instagram Story download** | Admins only. Paste a Story or Highlight link and save its videos as MP4, one file or a ZIP. Instagram shows Stories only to signed-in accounts, so the server uses its owner's exported cookies. Photo stories are skipped. | Instagram links only; 1 GB cap |
+| **Threads video download** | Paste a public Threads link and save its video as an MP4, or a ZIP when the post has several. An Instagram video shared in the post works too. Photos are skipped. It saves the ready-made file Threads serves, usually 720p. | Threads links only; 1 GB cap |
 
 ---
 

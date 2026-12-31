@@ -758,7 +758,7 @@ export type InstagramPostInfo = SocialInfo & {
 };
 
 export type YouTubeQuality = {
-  /** YouTube's name for the quality: 2160 is 4K. */
+  /** YouTube's name for the quality: 1080 is 1080p, the highest offered. */
   height: number;
   label: string;
   width: number;
@@ -781,7 +781,7 @@ const INFO_PATHS: Record<string, string> = {
   "youtube-mp3": "youtube-info",
 };
 
-/** Reads a Pinterest, Instagram or YouTube post's details; `slug` is the tool's slug. */
+/** Reads a Pinterest, Instagram, Threads or YouTube post's details; `slug` is the tool's slug. */
 export async function socialVideoInfo<Info = SocialVideoInfo>(slug: string, url: string): Promise<Info> {
   const infoPath = INFO_PATHS[slug] ?? slug.replace(/-download$/, "-info");
   const response = await apiFetch(`${API_BASE}/api/v1/tools/${infoPath}`, {

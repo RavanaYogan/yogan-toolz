@@ -95,7 +95,7 @@ class SpeedVideoRequest(BaseModel):
 
 
 class SocialVideoInfoRequest(BaseModel):
-    #: A Pinterest, Instagram or YouTube link. Other hosts are refused.
+    #: A Pinterest, Instagram, Threads or YouTube link. Other hosts are refused.
     url: str = Field(min_length=1, max_length=2048)
 
 
@@ -141,7 +141,7 @@ class InstagramPostInfoResponse(SocialInfoResponse):
 
 
 class YouTubeQuality(BaseModel):
-    #: YouTube's name for the quality: 2160 is 4K.
+    #: YouTube's name for the quality: 1080 is 1080p, the highest offered.
     height: int
     label: str
     width: int
@@ -160,7 +160,7 @@ class YouTubeInfoResponse(SocialInfoResponse):
 
 class YouTubeDownloadRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
-    height: Literal[4320, 2160, 1440, 1080, 720, 480, 360, 240, 144]
+    height: Literal[1080, 720, 480, 360, 240, 144]
 
 
 class YouTubeMp3Request(BaseModel):

@@ -225,16 +225,33 @@ def test_each_quality_takes_the_stream_that_plays_best(fake_ydl):
     info = youtube_service.probe(VIDEO)
     picked = {quality.label: quality.format_id for quality in info.qualities}
 
-    # SDR before HDR; H.264 up to 1080p, then VP9 before AV1; m3u8 ignored;
-    # a sound-only stream before the old combined one; the 60 fps version.
-    assert picked == {"4K": "315", "1080p": "299", "720p": "298", "360p": "134"}
-    assert [quality.height for quality in info.qualities] == [2160, 1080, 720, 360]
+    # SDR before HDR; H.264 before VP9; m3u8 ignored; a picture-only stream before
+    # the old combined one; the 60 fps version.
+    assert picked == {"1080p": "299", "720p": "298", "360p": "134"}
+
+
+def test_a_4k_video_is_offered_at_1080p_and_below(fake_ydl):
+    assert any(entry.get("height") == 2160 for entry in fake_ydl.info["formats"])
+
+    info = youtube_service.probe(VIDEO)
+
+    assert [quality.height for quality in info.qualities] == [1080, 720, 360]
+
+
+def test_vp9_is_taken_before_av1_when_there_is_no_h264(fake_ydl):
+    fake_ydl.info["formats"] = [
+        _video("399", 1920, 1080, "1080p", "av01.0.08M", size=90),
+        _video("248", 1920, 1080, "1080p", "vp9", size=80),
+        _audio("140", "m4a", 129),
+    ]
+
+    assert youtube_service.probe(VIDEO).qualities[0].format_id == "248"
 
 
 def test_sizes_add_the_sound_and_audio_bitrate_is_reported(fake_ydl):
     info = youtube_service.probe(VIDEO)
 
-    assert info.qualities[0].estimated_bytes == 940 + 100
+    assert info.qualities[0].estimated_bytes == 170 + 100
     assert info.audio_kbps == 132
     assert (info.title, info.uploader, info.duration) == ("A Test Video", "someone", 95)
 
@@ -295,17 +312,26 @@ def test_youtube_failures_become_readable(fake_ydl, error, expected):
 def test_a_video_download_joins_the_picked_picture_and_sound(tmp_path, fake_ydl, make_video):
     fake_ydl.on_download = _writes(make_video("source.mp4", seconds=1.0, size="320x240"))
 
-    produced, quality = youtube_service.download_video(VIDEO, 2160, tmp_path)
+    produced, quality = youtube_service.download_video(VIDEO, 1080, tmp_path)
 
     assert produced.name == "video.mp4"
-    assert quality.label == "4K"
-    assert fake_ydl.last_options["format"] == "315+140"
+    assert quality.label == "1080p"
+    assert fake_ydl.last_options["format"] == "299+140"
     assert fake_ydl.last_options["merge_output_format"] == "mp4"
 
 
 def test_a_quality_the_video_lacks_is_refused(tmp_path, fake_ydl):
-    with pytest.raises(ValidationError, match="1440p is not available"):
-        youtube_service.download_video(VIDEO, 1440, tmp_path)
+    with pytest.raises(ValidationError, match="480p is not available"):
+        youtube_service.download_video(VIDEO, 480, tmp_path)
+
+
+@pytest.mark.parametrize("height", [4320, 2160, 1440])
+def test_nothing_above_1080p_can_be_asked_for(tmp_path, client, fake_ydl, height):
+    with pytest.raises(ValidationError, match="Quality must be one of: 1080p"):
+        youtube_service.download_video(VIDEO, height, tmp_path)
+
+    body = {"url": VIDEO, "height": height}
+    assert client.post("/api/v1/tools/youtube-download", json=body).status_code == 422
 
 
 def test_the_sound_alone_is_fetched_without_the_earlier_pick(tmp_path, fake_ydl, make_audio):
@@ -393,9 +419,9 @@ def test_the_info_endpoint_lists_the_qualities(client, fake_ydl):
     body = client.post("/api/v1/tools/youtube-info", json={"url": VIDEO}).json()
 
     assert body["title"] == "A Test Video"
-    assert [quality["label"] for quality in body["qualities"]] == ["4K", "1080p", "720p", "360p"]
+    assert [quality["label"] for quality in body["qualities"]] == ["1080p", "720p", "360p"]
     assert body["qualities"][0] == {
-        "height": 2160, "label": "4K", "width": 3840, "fps": 60, "hdr": False, "estimated_bytes": 1040,
+        "height": 1080, "label": "1080p", "width": 1920, "fps": 60, "hdr": False, "estimated_bytes": 270,
     }
     assert body["audio_kbps"] == 132
     assert body["direct_urls"] == []

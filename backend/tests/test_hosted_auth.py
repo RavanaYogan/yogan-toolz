@@ -265,6 +265,8 @@ def test_downloads_are_off_when_disabled(hosted, client, monkeypatch):
         ("instagram-reels-download", {}),
         ("instagram-post-info", {}),
         ("instagram-post-download", {}),
+        ("threads-info", {}),
+        ("threads-download", {}),
         ("youtube-info", {}),
         ("youtube-download", {"height": 360}),
         ("youtube-mp3", {"kbps": 192}),

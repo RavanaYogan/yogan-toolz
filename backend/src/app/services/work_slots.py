@@ -34,6 +34,7 @@ LOOKUP_TOOLS = {
     "instagram-reels-info",
     "instagram-story-info",
     "pinterest-info",
+    "threads-info",
     "video-frames",
     "youtube-info",
 }
