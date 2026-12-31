@@ -39,7 +39,7 @@ the whole thing on your own computer so your files never leave it.
 A private, self-hosted alternative to iLovePDF, Smallpdf and online file converters.
 
 <p align="center">
-  <img src="docs/images/yogan-toolz-demo.webp" width="640" alt="YOGAN-Toolz demo: a PDF, a video clip and a folder become a smaller PDF, a GIF and a ZIP; the same tools also run as an MCP server for AI agents">
+  <img src="docs/images/yogan-toolz-demo.webp" width="640" alt="YOGAN-Toolz demo: 60+ tools in one place, cutting out a photo background, blacking out private words in a PDF, turning a clip into a looping GIF, and the MCP server for AI apps">
 </p>
 
 ## Features
