@@ -25,7 +25,8 @@ COPY src ./src
 RUN useradd --create-home app && mkdir /data && chown app:app /data
 ENV YOGAN_WORKSPACE_ROOT=/data/workspace \
     YOGAN_AUDIT_LOG_FILE=/data/audit.log \
-    YOGAN_SEAT_FILE=/data/seats.json
+    YOGAN_SEAT_FILE=/data/seats.json \
+    YOGAN_PEOPLE_FILE=/data/people.json
 USER app
 
 EXPOSE 8000
