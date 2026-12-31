@@ -97,6 +97,11 @@ html.dark {
   color-scheme: dark;
 }
 
+/* Admin tools stay out of lists until the API says this user is an admin (lib/auth.tsx). */
+html:not([data-admin="yes"]) [data-admin-only] {
+  display: none;
+}
+
 /* Added for a moment while the theme flips, so colours fade instead of snapping. */
 html.theme-fade,
 html.theme-fade *,

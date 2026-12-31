@@ -7,9 +7,9 @@ import { notFound } from "next/navigation";
 import { toolsInDomain } from "@/lib/tools";
 
 export const metadata = pageMetadata({
-  title: "Free Social Media Downloader: Pinterest, Instagram Reels and Posts",
+  title: "Free Social Media Downloader: YouTube to MP3, Pinterest, Instagram Reels and Posts",
   description:
-    "Free online social tools: save public Pinterest pins, Instagram Reels and Instagram posts as full-quality MP4 and JPG files.",
+    "Free online social tools: save public YouTube videos as MP3, and Pinterest pins, Instagram Reels and Instagram posts as full-quality MP4 and JPG files.",
   path: "/social",
 });
 

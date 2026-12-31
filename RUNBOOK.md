@@ -61,7 +61,7 @@ Backend (`backend/pyproject.toml`, pinned by `backend/uv.lock`):
 | `opencv-python-headless` | Remove background, Remove watermark, Auto enhance, Denoise, Upscale sharpening; bundles its own libs, no system package |
 | `numpy` | the array bridge between Pillow and OpenCV in `image_service`. Arrives with opencv anyway; declared because the code imports it directly |
 | `rapidocr`, `onnxruntime` | OCR PDF: PP-OCR text detection and recognition on the CPU. Pip wheels only, no Tesseract; the English model is vendored in `backend/src/app/models/ocr` |
-| `yt-dlp` | Pinterest and Instagram download, the only networked tools (section 13) |
+| `yt-dlp` | YouTube, Pinterest and Instagram download, the only networked tools (section 13) |
 | `pytest`, `httpx` | dev group: test runner and the API test client |
 
 Everything else in `uv.lock` is transitive - `pydantic`, `starlette` and friends
@@ -278,7 +278,7 @@ you know what landed on the box.
 | `numpy` | the array bridge between Pillow and OpenCV in `image_service` |
 | `rapidocr`, `onnxruntime` | OCR PDF text detection and recognition (Apache-2.0, MIT). The English recognition model is vendored in the repo, so nothing is downloaded at runtime |
 | `imageio-ffmpeg` | the video and audio tools, plus the social downloader mux. Ships a static ffmpeg 9.x |
-| `yt-dlp` | Pinterest and Instagram download (section 13) |
+| `yt-dlp` | YouTube, Pinterest and Instagram download (section 13) |
 | `pytest`, `httpx` | dev group, installed by default: the test suite and its API client |
 
 Frontend, installed by `npm ci` from `package-lock.json`:
@@ -474,7 +474,7 @@ the formatter scrubs any key named password/secret/token as a backstop.
 
 ## 12. Current status
 
-63 tools, all working end-to-end. The catalog is closed: every card does
+66 tools, all working end-to-end. The catalog is closed: every card does
 something. Office conversions, Scan to PDF, and the LLM tools (AI Summarizer,
 Translate) were removed — the last two because they would have sent documents to
 a third-party API. OCR PDF and PDF to PDF/A were removed later, along with the
@@ -530,16 +530,16 @@ audit event, and no password reaches a log or a response.
 Nothing is pending. If you want another tool, add the vertical per section 8 and
 flip `available` last.
 
-## 13. Pinterest and Instagram downloaders: the networked tools
+## 13. YouTube, Pinterest and Instagram downloaders: the networked tools
 
-Every other tool in this repo works on a file you already have. Pinterest
-download, Instagram Reels download and Instagram Post download, grouped in the
-Social hub at `/social`, fetch instead, which makes them the only exceptions to
+Every other tool in this repo works on a file you already have. YouTube
+download, YouTube to MP3, Pinterest download, Instagram Reels download,
+Instagram Post download and Instagram Story download, grouped in the Social hub at `/social`, fetch instead, which makes them the only exceptions to
 the offline guarantee and worth understanding before you run or ship them.
 
 ### What they do and do not send
 
-They **retrieve** from Pinterest and Instagram. They upload nothing: no
+They **retrieve** from YouTube, Pinterest and Instagram. They upload nothing: no
 document, no filename, no identifier of yours. The outbound traffic is the
 metadata lookup, the preview thumbnail, and the media itself. Your IP address is
 visible to the platform, as it would be visiting the site in a browser.
@@ -548,7 +548,21 @@ For Instagram, the visitor's browser fetches the preview and the files straight
 from Instagram's servers, so Instagram sees the visitor's IP address too. That is
 deliberate: the hosted API's tunnel is slow, and Instagram's servers are not. The
 API makes the file itself only when that fails. For Pinterest, everything goes
-through the API, with the preview inlined as a data URI.
+through the API, with the preview inlined as a data URI. YouTube works the same
+way as Pinterest: YouTube only sees the server's address.
+
+YouTube hides its stream addresses behind a JavaScript puzzle. yt-dlp solves it
+with the `yt-dlp-ejs` solver run by Deno; both come in with the Python packages
+(`uv sync`), Deno as the official `deno` package. If Deno is missing, the log
+says `youtube.no_js_runtime` and only low qualities appear. YouTube also asks
+servers that make many requests to sign in; the tools say so and suggest trying
+later. They never use cookies or an account.
+
+Instagram Story download is the one exception: Instagram shows Stories only to
+signed-in accounts, so it reads the cookies file at `YOGAN_INSTAGRAM_COOKIES_FILE`
+(DEPLOY.md, "Admins and Instagram Stories"). That is why it is for admins only.
+Use a spare Instagram account: automated use can get an account checkpointed.
+When Instagram stops accepting the cookies, the tool says so; export them again.
 
 ### Why the URL is restricted
 
@@ -566,16 +580,16 @@ a list of hostile URLs. Do not relax it into a substring check.
 
 | Guard | Value | Why |
 |---|---|---|
-| `MAX_DOWNLOAD_BYTES` | 1 GB | a long video would fill the workspace. Counted while the videos of a post arrive |
+| `MAX_DOWNLOAD_BYTES` | 1 GB, YouTube 4 GB | a long video would fill the workspace. Counted while the videos of a post arrive. A 4K video runs to about 1 GB per 10 minutes |
 | `MAX_IMAGE_BYTES` | 50 MB | per photo |
 | `NETWORK_TIMEOUT_SECONDS` | 30 | per-socket read timeout, so a stalled connection aborts |
-| `LOOKUP_SECONDS`, `DOWNLOAD_SECONDS` | 60, 300 | most time yt-dlp may take for one lookup or download. Short links, previews and photos come on top |
+| `LOOKUP_SECONDS`, `DOWNLOAD_SECONDS` | 60, 300 (YouTube 1800) | most time yt-dlp may take for one lookup or download. Short links, previews and photos come on top |
 | `MAX_THUMBNAIL_BYTES` | 4 MB | past this it is not a thumbnail |
-| Login, cookies | none | only public posts work; Instagram Stories always need a session, so they are not supported |
+| Login, cookies | none, except Instagram Story download | public posts need no session; Stories use the operator's cookies file and are admin-only |
 
 ### Turning them off
 
-One flag turns off all three: `YOGAN_ENABLE_DOWNLOADS=false` on the API and
+One flag turns off all six: `YOGAN_ENABLE_DOWNLOADS=false` on the API and
 `NEXT_PUBLIC_ENABLE_DOWNLOADS=false` on the frontend. The old
 `YOGAN_ENABLE_YOUTUBE` / `NEXT_PUBLIC_ENABLE_YOUTUBE` names are still read as a
 fallback, so existing deployments keep their setting.

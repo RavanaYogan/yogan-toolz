@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { HOSTED, RETENTION_MINUTES, SITE_NAME, SITE_URL } from "@/lib/site";
-import { TOOLS } from "@/lib/tools";
+import { PUBLIC_TOOLS, TOOLS, hiddenFromPublic } from "@/lib/tools";
 import type { Tool } from "@/lib/tools";
 
 /**
@@ -36,9 +36,12 @@ const SEARCH_TITLES: Record<string, string> = {
   "auto-enhance": "Enhance Photo Quality Online Free",
   "compare-images": "Compare Two Images Side by Side Online",
   "denoise-image": "Denoise Image Online Free: Remove Photo Noise",
+  "youtube-download": "YouTube Video Downloader: Save in 4K, 1080p or Any Quality",
+  "youtube-mp3": "YouTube to MP3 Converter: Save the Sound at up to 320 kbps",
   "pinterest-download": "Pinterest Downloader: Save Pin Videos and Photos",
   "instagram-reels-download": "Instagram Reels Downloader: Save Reels as MP4",
   "instagram-post-download": "Instagram Photo and Post Downloader: Save Carousels",
+  "instagram-story-download": "Instagram Story Downloader: Save Stories and Highlights",
   "video-to-gif": "Video to GIF Converter Online Free",
   "trim-video": "Trim Video Online Free: Cut Video Clips",
   "compress-video": "Compress Video Online Free: Reduce MP4 Size",
@@ -127,9 +130,12 @@ const EXTRA_KEYWORDS: Record<string, string[]> = {
   "share-pdf": ["share pdf", "pdf link", "share pdf online", "temporary pdf link"],
   "html-to-pdf": ["html to pdf", "convert html to pdf", "save web page as pdf", "html file to pdf"],
   "epub-to-pdf": ["epub to pdf", "convert epub to pdf", "ebook to pdf", "epub converter"],
+  "youtube-download": ["youtube video downloader", "youtube 4k downloader", "download youtube video", "youtube to mp4", "youtube 1080p download", "youtube shorts downloader"],
+  "youtube-mp3": ["youtube to mp3", "youtube mp3 converter", "youtube audio download", "youtube to mp3 320kbps"],
   "pinterest-download": ["pinterest video downloader", "download pinterest video", "save pinterest video", "pinterest to mp4", "pinterest image downloader", "download pinterest image"],
   "instagram-reels-download": ["instagram reels downloader", "download instagram reels", "save instagram reel", "reels to mp4"],
   "instagram-post-download": ["instagram photo downloader", "download instagram post", "instagram carousel downloader", "save instagram photos"],
+  "instagram-story-download": ["instagram story downloader", "save instagram story", "instagram highlight downloader"],
 };
 
 /** "How to ..." wording for tools whose name is not already a verb phrase. */
@@ -139,9 +145,12 @@ const HOW_TO: Record<string, string> = {
   "ocr-pdf": "make a scanned PDF searchable",
   "rotate-flip-image": "rotate and flip an image",
   "auto-enhance": "enhance a photo",
+  "youtube-download": "download a YouTube video in 4K or any quality",
+  "youtube-mp3": "save a YouTube video's sound as an MP3",
   "pinterest-download": "download a Pinterest video or photo",
   "instagram-reels-download": "download an Instagram Reel",
   "instagram-post-download": "download Instagram photos and posts",
+  "instagram-story-download": "download an Instagram Story",
   "video-to-gif": "convert a video to GIF",
   "speed-video": "change video speed",
   "images-to-video": "turn images and audio into a video",
@@ -235,10 +244,17 @@ export function toolMetadata(slug: string): Metadata {
   });
 }
 
+/** Tool metadata, kept out of search results when the tool is for admins only. */
+export function toolPageMetadata(slug: string): Metadata {
+  const tool = findTool(slug);
+  const metadata = toolMetadata(slug);
+  return tool && hiddenFromPublic(tool) ? { ...metadata, robots: { index: false, follow: false } } : metadata;
+}
+
 /** Same-category tools, for internal links under each tool. */
 export function relatedTools(tool: Tool, limit = 6): Tool[] {
-  return TOOLS.filter((other) => other.category === tool.category && other.slug !== tool.slug)
-    .concat(TOOLS.filter((other) => other.domain === tool.domain && other.category !== tool.category))
+  return PUBLIC_TOOLS.filter((other) => other.category === tool.category && other.slug !== tool.slug)
+    .concat(PUBLIC_TOOLS.filter((other) => other.domain === tool.domain && other.category !== tool.category))
     .slice(0, limit);
 }
 

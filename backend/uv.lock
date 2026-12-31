@@ -407,6 +407,19 @@ wheels = [
 ]
 
 [[package]]
+name = "deno"
+version = "2.9.10"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/aa/a9/5132aa7cec5b2480a89a897798aef308312e97741e4e383fa77b9b132aa9/deno-2.9.10.tar.gz", hash = "sha256:958a5a6b29420a70e4ca2edf5663ae94e3a780f76b5e28ba269e8d7f4690792c", size = 8166, upload-time = "2026-12-22T15:02:34.207Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/68/19/3975b15498bddc6ebd33a3c600cb4ffbc3a686587c651669edaaeba733e3/deno-2.9.10-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:8b3e3cb5d3fa7dd004b70c2762788a90f2084f8c5373b29fc076d505f8d05746", size = 44121900, upload-time = "2026-12-22T15:02:18.731Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/d7/ab82fc094f40477c2cbb641406dc32ecbff5edd6800c9674d62e725de975/deno-2.9.10-py3-none-macosx_11_0_arm64.whl", hash = "sha256:20287722931cebd2c08783ae781fb798d54a96b8d0d982e732e6aa609ae8a3fb", size = 39618823, upload-time = "2026-12-22T15:02:22.134Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/8f/fabfd21a58f06b6f8836d1b64e6fe6deb740b4f2064f73267ead97720248/deno-2.9.10-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:6dcde5c5c489a82498b476d1ae05e2fab320f87d2f6cad87863576f9927f9007", size = 40841065, upload-time = "2026-12-22T15:02:25.008Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/60/b309b581879accc4eaabe136e21e2093d30e93b672de74be22f221a0164e/deno-2.9.10-py3-none-manylinux_2_27_x86_64.whl", hash = "sha256:566703b777f84e58031c46df743d02f98d76ddd25af11081b65ee103599a8dee", size = 43008925, upload-time = "2026-12-22T15:02:28.13Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/c6/b5170c7e5b9dc6953bd2eaa3d0ddbf1225ae1ec4edefee79eb86a98c14fd/deno-2.9.10-py3-none-win_amd64.whl", hash = "sha256:d3adbccdb1e5e33d3ba738f75ae9ad690957dd82da461510a87cee5131042b66", size = 43116278, upload-time = "2026-12-22T15:02:31.141Z" },
+]
+
+[[package]]
 name = "fastapi"
 version = "0.139.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1826,6 +1839,7 @@ version = "2.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "boto3" },
+    { name = "deno" },
     { name = "fastapi" },
     { name = "imageio-ffmpeg" },
     { name = "numpy" },
@@ -1845,6 +1859,7 @@ dependencies = [
     { name = "uvicorn", extra = ["standard"] },
     { name = "weasyprint" },
     { name = "yt-dlp" },
+    { name = "yt-dlp-ejs" },
 ]
 
 [package.dev-dependencies]
@@ -1856,6 +1871,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.40" },
+    { name = "deno", specifier = ">=2.9.10" },
     { name = "fastapi", specifier = ">=0.139" },
     { name = "imageio-ffmpeg", specifier = ">=0.8.2" },
     { name = "numpy", specifier = ">=2.0" },
@@ -1874,7 +1890,8 @@ requires-dist = [
     { name = "reportlab", specifier = ">=4.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34" },
     { name = "weasyprint", specifier = ">=66" },
-    { name = "yt-dlp", specifier = ">=2024.8.6" },
+    { name = "yt-dlp", specifier = ">=2025.11.12" },
+    { name = "yt-dlp-ejs", specifier = ">=0.9.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -1885,11 +1902,20 @@ dev = [
 
 [[package]]
 name = "yt-dlp"
-version = "2026.7.4"
+version = "2026.12.12"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/47/c5/9972af4b472b0d55badf841ebafd2f98944cb0ae0f46e11d01f363ea5b91/yt_dlp-2026.7.4.tar.gz", hash = "sha256:b094813404f87a9dd2186f00815231df32e5fd8a5403be0f807b3bb2d21a4432", size = 3049326, upload-time = "2026-07-04T22:42:14.837Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/4b/123639aafe53ea7809ab37f48ffbaaa455335aa519f48d1bc255119a684b/yt_dlp-2026.12.12.tar.gz", hash = "sha256:972667be758bdcecc53a45bd8cadd16b90f36acc8d8e3678bda3edbb7fe44b0a", size = 3070558, upload-time = "2026-12-13T00:16:44.976Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f9/8a/cd4c9b02c10c563adfe78118310129641900e1cd6de888cfae2452072696/yt_dlp-2026.7.4-py3-none-any.whl", hash = "sha256:f11f2b11d5a8ac4059f9bdf29fa4407dc7c6bb00c5097e95ca22a7a9db518266", size = 3184705, upload-time = "2026-07-04T22:42:12.989Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/b0/648ddb4e9c0a03af66f85e363f8034def1ca281c48e73118238e00676299/yt_dlp-2026.12.12-py3-none-any.whl", hash = "sha256:76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974", size = 3201786, upload-time = "2026-12-13T00:16:42.807Z" },
+]
+
+[[package]]
+name = "yt-dlp-ejs"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/27/96/c5f49d5956321b53527da3081dba59f09b9485916e03208a66456045b734/yt_dlp_ejs-0.9.0.tar.gz", hash = "sha256:2a2c83c142f2db31bb088bbd40eb29ea3cd4740d501d7d4d895a7d29f3582561", size = 48644, upload-time = "2026-12-05T23:06:25.014Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/96/5b/283da7401a1450e3da44781dc95c6877ffb66769094e4cccf2a3f5443a66/yt_dlp_ejs-0.9.0-py3-none-any.whl", hash = "sha256:26645e3c6ef8cf9fe1ecd99fbbc56c4e2571ee00d0e405bf042b8ceeed55659b", size = 48415, upload-time = "2026-12-05T23:06:23.648Z" },
 ]
 
 [[package]]

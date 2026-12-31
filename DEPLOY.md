@@ -270,6 +270,43 @@ first, so a seat always belongs to the real owner of that email. On Google's OAu
 consent screen, set the publishing status to **In production**, or only its test users
 can sign in. Free a seat by removing its entry from `seats.json` and restarting the API.
 
+### Admins and Instagram Stories
+
+YouTube download and Instagram Story download are for admins only; YouTube to MP3
+and the other tools stay open to every signed-in user. Name the admins on the API
+only, never in the frontend or the repo:
+
+```
+YOGAN_ADMIN_EMAILS=["admin@example.com","second-admin@example.com"]
+```
+
+Exact addresses only (any case). An address counts when Supabase has confirmed it
+or the account came from Google or GitHub, so keep "Confirm email" on. Restart
+the API after changing it. Everyone else gets 403 from those two tools, and the
+site hides them from their lists.
+
+These are the owners. Once signed in, an admin finds **Manage people** in the
+account menu: add an address as a normal user or an admin, change it, or remove
+it. The list lives in `/data/people.json` (`YOGAN_PEOPLE_FILE`), so it survives
+restarts. An address on it also gets in on an invite-only site; with Supabase
+sign-up switched off, also invite it in Supabase so it can create its account.
+Owners can only be changed here in `api.env`, and nobody can change their own
+access from the site.
+
+Instagram Story download also needs an Instagram sign-in. Sign in to a spare
+Instagram account in a browser, export its cookies in Netscape `cookies.txt`
+format with a cookies-export extension, and put the file in the data volume:
+
+```
+docker cp instagram-cookies.txt yogan-toolz-hosted-api:/data/instagram-cookies.txt
+```
+
+Then add `YOGAN_INSTAGRAM_COOKIES_FILE=/data/instagram-cookies.txt` to `api.env`
+and recreate the container. The file is a login: keep it out of the repo, and
+export it again when the tool says Instagram refused the sign-in. Without it the
+tool answers "not set up on this server yet". YouTube's JavaScript runtime (Deno)
+comes with the Python packages; nothing to install.
+
 To open up later: turn sign-up back on in Supabase, delete `YOGAN_ALLOWED_EMAILS`, set
 `NEXT_PUBLIC_INVITE_ONLY=false` and redeploy. A commercial site (ads, paid plans) also
 needs Vercel Pro, because Hobby is for non-commercial use only.

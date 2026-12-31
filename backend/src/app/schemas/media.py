@@ -95,7 +95,7 @@ class SpeedVideoRequest(BaseModel):
 
 
 class SocialVideoInfoRequest(BaseModel):
-    #: A Pinterest pin or Instagram Reel link. Other hosts are refused.
+    #: A Pinterest, Instagram or YouTube link. Other hosts are refused.
     url: str = Field(min_length=1, max_length=2048)
 
 
@@ -138,3 +138,31 @@ class InstagramPostItem(BaseModel):
 
 class InstagramPostInfoResponse(SocialInfoResponse):
     items: list[InstagramPostItem]
+
+
+class YouTubeQuality(BaseModel):
+    #: YouTube's name for the quality: 2160 is 4K.
+    height: int
+    label: str
+    width: int
+    fps: int
+    hdr: bool
+    #: Estimated bytes for picture and sound together. 0 when unknown.
+    estimated_bytes: int
+
+
+class YouTubeInfoResponse(SocialInfoResponse):
+    #: The qualities this video really has, highest first.
+    qualities: list[YouTubeQuality]
+    #: Bitrate of the best sound stream, in kbit/s. 0 when unknown.
+    audio_kbps: int
+
+
+class YouTubeDownloadRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    height: Literal[4320, 2160, 1440, 1080, 720, 480, 360, 240, 144]
+
+
+class YouTubeMp3Request(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    kbps: Literal[320, 256, 192, 128] = 192

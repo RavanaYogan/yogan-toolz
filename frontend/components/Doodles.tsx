@@ -160,6 +160,14 @@ const INSTAGRAM = (
   </>
 );
 
+/** YouTube's rounded screen with the play triangle, sketched. */
+const YOUTUBE = (
+  <>
+    <path d="M4.3 8.4c.2-1.6 1.3-2.6 2.9-2.8 4.1-.4 8.4-.4 12.5 0 1.6.2 2.7 1.2 2.9 2.8.4 3.2.4 6.5 0 9.7-.2 1.6-1.3 2.6-2.9 2.8-4.1.4-8.4.4-12.5 0-1.6-.2-2.7-1.2-2.9-2.8-.4-3.2-.4-6.5 0-9.7z" />
+    <path d="M11.2 10.1c2.3 1 4.4 2.1 6.4 3.2-2 1.1-4.1 2.2-6.4 3.2-.2-2.1-.2-4.3 0-6.4z" />
+  </>
+);
+
 /** Pinterest's circled P, sketched, with the tail running out of the circle. */
 const PINTEREST = (
   <>
@@ -368,9 +376,12 @@ export const DOODLES: Record<string, DoodleIcon> = {
   "crop-pdf": doodle("crop-pdf", withSticker(PAGE, MARK.crop)),
   "unlock-pdf": doodle("unlock-pdf", withSticker(PAGE, MARK.unlocked)),
   "protect-pdf": doodle("protect-pdf", withSticker(PAGE, MARK.locked)),
+  "youtube-download": doodle("youtube-download", withSticker(YOUTUBE, MARK.download)),
+  "youtube-mp3": doodle("youtube-mp3", withSticker(YOUTUBE, MARK.note)),
   "pinterest-download": doodle("pinterest-download", withSticker(PINTEREST, MARK.download)),
   "instagram-reels-download": doodle("instagram-reels-download", withSticker(INSTAGRAM, MARK.download)),
   "instagram-post-download": doodle("instagram-post-download", withSticker(INSTAGRAM, MARK.photo)),
+  "instagram-story-download": doodle("instagram-story-download", withSticker(INSTAGRAM, MARK.eye)),
   "video-to-gif": doodle("video-to-gif", withSticker(FILM, MARK.loop)),
   "trim-video": doodle("trim-video", withSticker(FILM, MARK.scissors)),
   "compress-video": doodle("compress-video", withSticker(FILM, MARK.compress)),

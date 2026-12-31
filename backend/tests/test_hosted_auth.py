@@ -258,17 +258,20 @@ def test_rate_limit_per_user(hosted, client, monkeypatch):
 def test_downloads_are_off_when_disabled(hosted, client, monkeypatch):
     monkeypatch.setattr(settings, "enable_downloads", False)
 
-    for path in (
-        "pinterest-info",
-        "pinterest-download",
-        "instagram-reels-info",
-        "instagram-reels-download",
-        "instagram-post-info",
-        "instagram-post-download",
+    for path, body in (
+        ("pinterest-info", {}),
+        ("pinterest-download", {}),
+        ("instagram-reels-info", {}),
+        ("instagram-reels-download", {}),
+        ("instagram-post-info", {}),
+        ("instagram-post-download", {}),
+        ("youtube-info", {}),
+        ("youtube-download", {"height": 360}),
+        ("youtube-mp3", {"kbps": 192}),
     ):
         response = client.post(
             f"/api/v1/tools/{path}",
-            json={"url": "https://www.instagram.com/reel/abc123/"},
+            json={"url": "https://www.instagram.com/reel/abc123/"} | body,
             headers=_auth("user-a"),
         )
         assert response.status_code == 404
@@ -498,8 +501,8 @@ def test_session_reports_when_a_seat_sign_in_ends(seats, client):
     )
     invited = client.get("/api/v1/session", headers=_invited_auth("user-y", "friend@example.com"))
 
-    assert seat_user.json() == {"expires_at": signed_in + 24 * 3600}
-    assert invited.json() == {"expires_at": None}
+    assert seat_user.json() == {"expires_at": signed_in + 24 * 3600, "admin": False}
+    assert invited.json() == {"expires_at": None, "admin": False}
 
 
 def test_download_with_an_ended_sign_in_needs_a_fresh_one(seats, client, make_pdf):

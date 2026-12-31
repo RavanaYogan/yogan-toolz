@@ -22,13 +22,15 @@ import http.client
 import io
 import logging
 import re
+import shutil
 import struct
+import tempfile
 import threading
 import time
 import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -93,9 +95,14 @@ def _base_options() -> dict:
     }
 
 
-def _limited_downloader(options: dict, seconds: float):
-    """yt-dlp that gives up after `seconds`, and once its files pass MAX_DOWNLOAD_BYTES together."""
+def _limited_downloader(options: dict, seconds: float, max_bytes: int | None = None):
+    """yt-dlp that gives up after `seconds`, and once its files pass `max_bytes` together.
+
+    `max_bytes` defaults to MAX_DOWNLOAD_BYTES, read at each call.
+    """
     import yt_dlp
+
+    max_bytes = max_bytes or MAX_DOWNLOAD_BYTES
 
     give_up_at = time.monotonic() + seconds
     received: dict[str, int] = {}
@@ -107,9 +114,9 @@ def _limited_downloader(options: dict, seconds: float):
     def check_progress(status: dict) -> None:
         check_time()
         received[str(status.get("filename"))] = int(status.get("downloaded_bytes") or 0)
-        if max(sum(received.values()), int(status.get("total_bytes") or 0)) > MAX_DOWNLOAD_BYTES:
+        if max(sum(received.values()), int(status.get("total_bytes") or 0)) > max_bytes:
             raise ValidationError(
-                f"That download is over the {MAX_DOWNLOAD_BYTES // 1024**3} GB limit, so it was stopped."
+                f"That download is over the {max_bytes // 1024**3} GB limit, so it was stopped."
             )
 
     downloader = yt_dlp.YoutubeDL(options | {"progress_hooks": [check_progress]})
@@ -131,13 +138,14 @@ def _save_jpeg(image: Image.Image, output: Path | io.BytesIO, quality: int) -> N
     flattened.save(output, "JPEG", quality=quality)
 
 
-def _fetch_thumbnail(url: str | None) -> str | None:
+def _fetch_thumbnail(url: str | None, suffixes: tuple[str, ...] | None = None) -> str | None:
     """Fetch the preview image and return it, scaled down, as a data URI.
 
     Inlined rather than handed over as a link so the browser never contacts
     the platform itself: the network call stays on the server, where it is logged.
+    Only addresses on `suffixes` are fetched: Instagram's and Pinterest's by default.
     """
-    if not _on_hosts(url or "", IMAGE_CDN_SUFFIXES + PINTEREST_IMAGE_CDN_SUFFIXES):
+    if not _on_hosts(url or "", suffixes or IMAGE_CDN_SUFFIXES + PINTEREST_IMAGE_CDN_SUFFIXES):
         return None
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -671,19 +679,65 @@ def _skip_photo_slides(info: dict, *, incomplete: bool = False) -> str | None:
     return None
 
 
-def _extract_post(url: str, target_dir: Path | None) -> dict:
+#: yt-dlp's extractor for Instagram Stories and Highlights. It needs a signed-in session.
+STORY_EXTRACTOR = "instagram:story"
+STORY_NOT_SET_UP = "Instagram Story download is not set up on this server yet."
+NO_STORY_VIDEOS = "That story has no videos to save. Photo stories are not supported yet."
+
+
+def validate_story_url(url: str) -> str:
+    """Accept only a Story or Highlight link on Instagram's own hosts."""
+    target = validate_url(INSTAGRAM, url)
+    parts = [part for part in urlparse(target).path.split("/") if part]
+    if len(parts) < 2 or parts[0] != "stories" or (parts[1] == "highlights" and len(parts) < 3):
+        raise ValidationError("That is not an Instagram Story link. Open the story and copy its link.")
+    return target
+
+
+@contextmanager
+def _story_cookies() -> Iterator[str]:
+    """A private copy of the Instagram cookies, since yt-dlp writes back to the file it reads."""
+    source = settings.instagram_cookies_file
+    if source is None or not Path(source).is_file():
+        raise ValidationError(STORY_NOT_SET_UP)
+    with tempfile.TemporaryDirectory(prefix="yogan-ig-") as folder:
+        copy = Path(folder) / "cookies.txt"
+        shutil.copyfile(source, copy)
+        yield str(copy)
+
+
+def _story_error(exc: Exception) -> ValidationError:
+    """Stories fail mostly on the sign-in, which only the operator can fix."""
+    if isinstance(exc, ValidationError):
+        return ValidationError(str(exc))
+    text = str(exc).lower()
+    if any(marker in text for marker in ("log in", "login", "unreachable", "cookies", "checkpoint")):
+        return ValidationError(
+            "Instagram refused this server's sign-in. Its Instagram cookies need to be exported again."
+        )
+    if "not found" in text or "404" in text or "unavailable" in text:
+        return ValidationError("That story is gone. Stories last 24 hours unless they are in a Highlight.")
+    return ValidationError("The story could not be read from Instagram.")
+
+
+def _extract_post(url: str, target_dir: Path | None, *, story: bool = False) -> dict:
     """Read a post, or reuse a recent read, or download its videos when `target_dir` is given.
 
     Photo slides have no formats. Reading, `ignore_no_formats_error` keeps them
     in the metadata with their image URLs. Downloading, yt-dlp forces that
     error regardless, so photo slides are filtered out before it reaches them;
     `download_post` only downloads at all when the post has a video.
+
+    With `story`, the link is a Story or Highlight, read with the Story extractor
+    signed in with the operator's Instagram cookies.
     """
-    target = validate_url(INSTAGRAM, url)
-    key = _post_key("instagram-post", target)
+    target = validate_story_url(url) if story else validate_url(INSTAGRAM, url)
+    key = _post_key("instagram-story" if story else "instagram-post", target)
     if target_dir is None and (info := _kept(key)) is not None:
         return info
     options = _options(INSTAGRAM) | {"ignore_no_formats_error": True}
+    if story:
+        options["allowed_extractors"] = [STORY_EXTRACTOR]
     if target_dir is None:
         options |= {"skip_download": True}
     else:
@@ -697,21 +751,24 @@ def _extract_post(url: str, target_dir: Path | None) -> dict:
         }
 
     try:
-        with _limited_downloader(
-            options, LOOKUP_SECONDS if target_dir is None else DOWNLOAD_SECONDS
-        ) as ydl:
-            info = ydl.extract_info(target, download=target_dir is not None)
+        with _story_cookies() if story else nullcontext() as cookies:
+            if cookies:
+                options["cookiefile"] = cookies
+            with _limited_downloader(
+                options, LOOKUP_SECONDS if target_dir is None else DOWNLOAD_SECONDS
+            ) as ydl:
+                info = ydl.extract_info(target, download=target_dir is not None)
     except Exception as exc:
         _forget(key)
         logger.warning(
             "Instagram post lookup failed",
             extra={
-                "event": "social_video.post_failed",
+                "event": "social_video.story_failed" if story else "social_video.post_failed",
                 "download": target_dir is not None,
                 "reason": type(exc).__name__,
             },
         )
-        raise _friendly_error(INSTAGRAM, exc) from exc
+        raise (_story_error(exc) if story else _friendly_error(INSTAGRAM, exc)) from exc
 
     if target_dir is None:
         _keep(key, info)
@@ -736,13 +793,18 @@ def _slide_url(entry: dict, item: PostItem) -> str | None:
     return url if is_jpeg and _on_hosts(url, IMAGE_CDN_SUFFIXES) else None
 
 
-def probe_post(url: str, *, for_preview: bool = True) -> PostInfo:
-    """Read a post's details and list the photos and videos in it. `for_preview` as in `probe`."""
-    info = _extract_post(url, None)
+def probe_post(url: str, *, for_preview: bool = True, story: bool = False) -> PostInfo:
+    """Read a post's details and list the photos and videos in it. `for_preview` as in `probe`.
+
+    With `story`, the link is a Story or Highlight; see `_extract_post`.
+    """
+    info = _extract_post(url, None, story=story)
     slides = _post_items(info)
     items = [item for _, _, item in slides]
     if not items:
-        raise ValidationError("That Instagram post has no photos or videos to save.")
+        raise ValidationError(
+            NO_STORY_VIDEOS if story else "That Instagram post has no photos or videos to save."
+        )
 
     cover = _largest_image(info) or next(
         (_largest_image(entry) for entry in info.get("entries") or [] if entry and _largest_image(entry)),
@@ -796,16 +858,17 @@ def _fetch_image(url: str, output_path: Path, platform: Platform = INSTAGRAM) ->
     return output_path
 
 
-def download_post(url: str, target_dir: Path) -> list[Path]:
-    """Save every photo and video in a post, in slide order, and return the files."""
-    with _forget_on_failure(_post_key("instagram-post", validate_url(INSTAGRAM, url))):
-        return _save_slides(url, target_dir)
+def download_post(url: str, target_dir: Path, *, story: bool = False) -> list[Path]:
+    """Save every photo and video in a post or story, in slide order, and return the files."""
+    target = validate_story_url(url) if story else validate_url(INSTAGRAM, url)
+    with _forget_on_failure(_post_key("instagram-story" if story else "instagram-post", target)):
+        return _save_slides(url, target_dir, story=story)
 
 
-def _save_slides(url: str, target_dir: Path) -> list[Path]:
-    items = _post_items(_extract_post(url, None))
+def _save_slides(url: str, target_dir: Path, *, story: bool = False) -> list[Path]:
+    items = _post_items(_extract_post(url, None, story=story))
     if any(item.kind == "video" for _, _, item in items):
-        _extract_post(url, target_dir)
+        _extract_post(url, target_dir, story=story)
     saved = []
     for number, (position, entry, item) in enumerate(items, start=1):
         if item.kind == "video":
@@ -817,7 +880,9 @@ def _save_slides(url: str, target_dir: Path) -> list[Path]:
         else:
             saved.append(_fetch_image(_largest_image(entry)["url"], target_dir / f"{number:02d}.jpg"))
     if not saved:
-        raise ValidationError("That Instagram post has no photos or videos to save.")
+        raise ValidationError(
+            NO_STORY_VIDEOS if story else "That Instagram post has no photos or videos to save."
+        )
     return saved
 
 

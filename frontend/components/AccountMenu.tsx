@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { LogOut, UserRound } from "lucide-react";
+import { LogOut, UserRound, UsersRound } from "lucide-react";
 
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 
 /** Sign-in button, or the signed-in user's menu. Hosted site only. */
 export default function AccountMenu() {
-  const { user, loading } = useAuth();
+  const { user, loading, admin } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -62,6 +62,16 @@ export default function AccountMenu() {
         <div className="absolute right-0 top-full z-50 mt-2 w-56">
           <div className="panel-solid p-2">
             <p className="truncate px-3 py-2 text-xs text-faint">{user.email}</p>
+            {admin === true && (
+              <Link
+                href="/admin/people"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-foreground/85 hover:bg-accent/[0.07]"
+              >
+                <UsersRound size={15} aria-hidden />
+                Manage people
+              </Link>
+            )}
             <button
               type="button"
               onClick={signOut}

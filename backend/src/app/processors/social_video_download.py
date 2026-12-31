@@ -82,11 +82,15 @@ class InstagramPostDownloadProcessor(PDFProcessor):
 
     name = "instagram_post_download"
 
-    def _run(self, output_path: Path, *, url: str) -> Outcome:
+    def _run(self, output_path: Path, *, url: str, story: bool = False) -> Outcome:
         parts_dir = output_path.parent / "parts"
         parts_dir.mkdir(exist_ok=True)
         try:
-            saved = social_video_service.download_post(url, parts_dir)
+            saved = (
+                social_video_service.download_post(url, parts_dir, story=True)
+                if story
+                else social_video_service.download_post(url, parts_dir)
+            )
             for part in saved:
                 if part.suffix == ".mp4":
                     try:

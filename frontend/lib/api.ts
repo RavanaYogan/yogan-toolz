@@ -103,12 +103,57 @@ async function apiFetch(
   return response;
 }
 
-/** When the signed-in user's access ends, in epoch seconds, or null when it does not. */
-export async function getSessionExpiry(): Promise<number | null> {
+export type SessionInfo = {
+  /** When the signed-in user's access ends, in epoch seconds, or null when it does not. */
+  expires_at: number | null;
+  /** True when the API counts this user as an admin, so the admin tools work. */
+  admin: boolean;
+};
+
+export async function getSessionInfo(): Promise<SessionInfo> {
   const response = await apiFetch(`${API_BASE}/api/v1/session`, { method: "GET" });
   if (!response.ok) throw new ApiError(await readError(response));
-  const body: { expires_at: number | null } = await response.json();
-  return body.expires_at;
+  const body: Partial<SessionInfo> = await response.json();
+  return { expires_at: body.expires_at ?? null, admin: body.admin === true };
+}
+
+export type Role = "user" | "admin";
+
+export type Person = {
+  email: string;
+  role: Role;
+  /** Named on the server (YOGAN_ADMIN_EMAILS): shown, but changeable only there. */
+  owner: boolean;
+};
+
+export type PeopleList = {
+  people: Person[];
+  /** The signed-in admin's own address, which they cannot change here. */
+  you: string | null;
+};
+
+async function peopleCall(path: string, method: string, body?: object): Promise<PeopleList> {
+  const response = await apiFetch(`${API_BASE}/api/v1/admin/people${path}`, {
+    method,
+    ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+  });
+  if (!response.ok) throw new ApiError(await readError(response));
+  return response.json();
+}
+
+/** Admins only: everyone with a role, owners first. */
+export function listPeople(): Promise<PeopleList> {
+  return peopleCall("", "GET");
+}
+
+/** Admins only: add someone, or change their role. */
+export function setPersonRole(email: string, role: Role): Promise<PeopleList> {
+  return peopleCall("", "PUT", { email, role });
+}
+
+/** Admins only. The address goes in the body, never the URL. */
+export function removePerson(email: string): Promise<PeopleList> {
+  return peopleCall("/remove", "POST", { email });
 }
 
 async function readError(response: Response): Promise<string> {
@@ -712,9 +757,33 @@ export type InstagramPostInfo = SocialInfo & {
   items: { kind: "video" | "image"; width: number; height: number }[];
 };
 
-/** Reads a Pinterest or Instagram post's details; `slug` is the tool's slug. */
+export type YouTubeQuality = {
+  /** YouTube's name for the quality: 2160 is 4K. */
+  height: number;
+  label: string;
+  width: number;
+  fps: number;
+  hdr: boolean;
+  /** Picture and sound together, or 0 when YouTube gave no size. */
+  estimated_bytes: number;
+};
+
+export type YouTubeInfo = SocialInfo & {
+  /** The qualities this video really has, highest first. */
+  qualities: YouTubeQuality[];
+  /** Bitrate of the best sound stream in kbit/s, or 0 when unknown. */
+  audio_kbps: number;
+};
+
+/** Both YouTube tools read a video through the same lookup. */
+const INFO_PATHS: Record<string, string> = {
+  "youtube-download": "youtube-info",
+  "youtube-mp3": "youtube-info",
+};
+
+/** Reads a Pinterest, Instagram or YouTube post's details; `slug` is the tool's slug. */
 export async function socialVideoInfo<Info = SocialVideoInfo>(slug: string, url: string): Promise<Info> {
-  const infoPath = slug.replace(/-download$/, "-info");
+  const infoPath = INFO_PATHS[slug] ?? slug.replace(/-download$/, "-info");
   const response = await apiFetch(`${API_BASE}/api/v1/tools/${infoPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -724,8 +793,13 @@ export async function socialVideoInfo<Info = SocialVideoInfo>(slug: string, url:
   return response.json();
 }
 
-export function socialVideoDownload(slug: string, url: string): Promise<ProcessResult> {
-  return runTool(slug, { url });
+/** `choice` carries what the tool lets you pick: a YouTube video's height, or an MP3's kbps. */
+export function socialVideoDownload(
+  slug: string,
+  url: string,
+  choice: Record<string, number> = {},
+): Promise<ProcessResult> {
+  return runTool(slug, { url, ...choice });
 }
 
 export function downloadUrl(resultId: string, downloadToken?: string | null): string {

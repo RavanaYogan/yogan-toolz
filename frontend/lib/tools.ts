@@ -1,6 +1,6 @@
 import { DOODLES } from "@/components/Doodles";
 import type { DoodleIcon } from "@/components/Doodles";
-import { DOWNLOADS_ENABLED } from "@/lib/site";
+import { DOWNLOADS_ENABLED, HOSTED } from "@/lib/site";
 
 export const CATEGORIES = [
   "Organize PDF",
@@ -68,7 +68,7 @@ export const DOMAIN_META: Record<
     href: "/social",
     label: "Social",
     title: "Social tools",
-    blurb: "Save public Pinterest pins and Instagram Reels and posts in full quality.",
+    blurb: "Save YouTube videos as MP3, and Pinterest pins and Instagram Reels and posts in full quality.",
   },
 };
 
@@ -84,6 +84,11 @@ export type Tool = {
   /** True only when the whole vertical ships: processor -> tests -> API -> page. */
   available: boolean;
   isNew?: boolean;
+  /**
+   * Only the admins the API names may use it. On the hosted site it is left out of
+   * counts, search data and the sitemap, and lists show it to admins alone.
+   */
+  adminOnly?: boolean;
 };
 
 const ALL_TOOLS: Tool[] = [
@@ -516,6 +521,29 @@ const ALL_TOOLS: Tool[] = [
 
   // --- Social ---
   {
+    slug: "youtube-download",
+    title: "YouTube download",
+    description:
+      "Paste a YouTube link, pick 8K, 4K or any quality down to 360p, and save it as an MP4 with its sound.",
+    category: "Social",
+    domain: "social",
+    icon: DOODLES["youtube-download"],
+    available: true,
+    isNew: true,
+    adminOnly: true,
+  },
+  {
+    slug: "youtube-mp3",
+    title: "YouTube to MP3",
+    description: "Paste a YouTube link and save its sound as an MP3, from 128 to 320 kbps.",
+    category: "Social",
+    domain: "social",
+    alsoIn: ["audio"],
+    icon: DOODLES["youtube-mp3"],
+    available: true,
+    isNew: true,
+  },
+  {
     slug: "pinterest-download",
     title: "Pinterest download",
     description:
@@ -547,6 +575,18 @@ const ALL_TOOLS: Tool[] = [
     icon: DOODLES["instagram-post-download"],
     available: true,
     isNew: true,
+  },
+  {
+    slug: "instagram-story-download",
+    title: "Instagram Story download",
+    description:
+      "Paste a Story or Highlight link and save its videos as MP4, one file or a ZIP for several.",
+    category: "Social",
+    domain: "social",
+    icon: DOODLES["instagram-story-download"],
+    available: true,
+    isNew: true,
+    adminOnly: true,
   },
   {
     slug: "video-to-gif",
@@ -771,9 +811,12 @@ const ALL_TOOLS: Tool[] = [
 
 /** The networked downloaders, all switched off together on the hosted site. */
 export const DOWNLOADER_SLUGS = new Set([
+  "youtube-download",
+  "youtube-mp3",
   "pinterest-download",
   "instagram-reels-download",
   "instagram-post-download",
+  "instagram-story-download",
 ]);
 
 /** Every tool this deployment offers. */
@@ -781,13 +824,23 @@ export const TOOLS: Tool[] = ALL_TOOLS.filter(
   (tool) => DOWNLOADS_ENABLED || !DOWNLOADER_SLUGS.has(tool.slug),
 );
 
+/** True for an admin tool on the hosted site. Self-hosted, whoever runs it is the admin. */
+export function hiddenFromPublic(tool: Tool): boolean {
+  return HOSTED && Boolean(tool.adminOnly);
+}
+
+/** The tools everyone can use: what counts, search data and the sitemap describe. */
+export const PUBLIC_TOOLS: Tool[] = TOOLS.filter((tool) => !hiddenFromPublic(tool));
+
+/** Every tool, admin tools included: menus mark those with `data-admin-only` so CSS hides them. */
 export const TOOLS_BY_CATEGORY = CATEGORIES.map((category) => ({
   category,
   tools: TOOLS.filter((tool) => tool.category === category),
 }));
 
-export function toolsInDomain(domain: Domain): Tool[] {
-  return TOOLS.filter(
+/** A hub's tools; `withAdminTools` adds the admin tools, for lists that hide them by CSS. */
+export function toolsInDomain(domain: Domain, withAdminTools = false): Tool[] {
+  return (withAdminTools ? TOOLS : PUBLIC_TOOLS).filter(
     (tool) => tool.domain === domain || tool.alsoIn?.includes(domain),
   );
 }

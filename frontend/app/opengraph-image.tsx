@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { ImageResponse } from "next/og";
 
-import { TOOLS } from "@/lib/tools";
+import { PUBLIC_TOOLS } from "@/lib/tools";
 
 export const alt = "YOGAN-Toolz: free online PDF, image, video and audio tools";
 export const size = { width: 1200, height: 630 };
@@ -36,7 +36,7 @@ export default async function OpengraphImage() {
           Compress, merge, split, edit and convert PDFs. Plus image and video tools.
         </div>
         <div style={{ marginTop: 44, display: "flex", gap: 18, fontSize: 26 }}>
-          {[`${TOOLS.length} tools`, "No watermark", "Private", "Free forever"].map((label) => (
+          {[`${PUBLIC_TOOLS.length} tools`, "No watermark", "Private", "Free forever"].map((label) => (
             <div
               key={label}
               style={{

@@ -82,6 +82,18 @@ class Settings(BaseSettings):
     seat_hours: int = 24
     #: Who holds an open seat, so seats survive restarts. Created 0600.
     seat_file: Path = _default_workspace().parent / "seats.json"
+    #: Hosted mode: the owners, always admins. Admins may use the admin-only tools
+    #: (YouTube download and Instagram Story download) and manage people_file from
+    #: the site. Exact addresses only, as a JSON list:
+    #: YOGAN_ADMIN_EMAILS='["a@x.com", "b@y.com"]'. Kept on the server, never in the
+    #: site. Without sign-in (on your own computer) every tool is open.
+    admin_emails: list[str] = []
+    #: Who admins have made a normal user or an admin from the site. Created 0600.
+    people_file: Path = _default_workspace().parent / "people.json"
+    #: Instagram Story download signs in with this cookies.txt (Netscape format) from
+    #: an Instagram account. Unset turns the tool off. Read only for that tool, and
+    #: copied first, so yt-dlp never writes to it.
+    instagram_cookies_file: Path | None = None
 
     model_config = {"env_prefix": "YOGAN_"}
 
