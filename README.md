@@ -56,13 +56,13 @@ A private, self-hosted alternative to iLovePDF, Smallpdf and online file convert
 - **Video tools (10):** Video to GIF, Trim, Compress, Convert (MP4, MOV, MKV, WebM,
   AVI), Extract audio (MP3, WAV, AAC, M4A), Merge, Rotate, Crop, Reverse, Speed
   control
-- **Audio tools (9):** MP3 cutter, Split, Merge, Volume up or down, Fade in and out,
-  Speed up or slow down, Images plus audio to video, Replace video audio, Add audio
-  to video. Works with MP3, WAV, M4A, AAC, FLAC, OGG and more
+- **Audio tools (10):** YouTube to MP3 (128 to 320 kbps), MP3 cutter, Split, Merge,
+  Volume up or down, Fade in and out, Speed up or slow down, Images plus audio to
+  video, Replace video audio, Add audio to video. Works with MP3, WAV, M4A, AAC, FLAC, OGG and more
 - **File tools (7):** Folder to ZIP, Files to ZIP, TXT to PDF, CSV to PDF, ZIP to PDF,
   HTML to PDF, EPUB to PDF
-- **Social tools (7):** YouTube download (1080p, 720p, 480p or 360p),
-  YouTube to MP3 (128 to 320 kbps), Pinterest download (videos and photos),
+- **Social tools (6):** YouTube download (1080p, 720p, 480p or 360p),
+  Pinterest download (videos and photos),
   Instagram Reels download, Instagram Post download (photos, videos and carousels),
   Instagram Story download (Stories and Highlights), Threads video download. On the hosted site, YouTube
   download and Instagram Story download are for admins only
