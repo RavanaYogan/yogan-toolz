@@ -14,6 +14,14 @@ const FILE_NOUNS: Record<Tool["domain"], string> = {
   social: "post",
 };
 
+/** What a downloader's link points at, where it is not a post. */
+const LINK_NOUNS: Record<string, string> = {
+  "youtube-download": "video",
+  "youtube-mp3": "video",
+  "instagram-reels-download": "Reel",
+  "instagram-story-download": "story",
+};
+
 /**
  * The indexable part of a tool page: how-to steps, FAQ, related tools and
  * structured data. Rendered on the server under the interactive tool.
@@ -29,7 +37,10 @@ export default function ToolSeo({ tool }: { tool: Tool }) {
   const steps = fromLink
     ? [
         { name: "Paste the link", text: "Copy the share link and paste it into the box." },
-        { name: "Check the preview", text: "The post shows up by itself, so you can see what is in it before saving anything." },
+        {
+          name: "Check the preview",
+          text: `The ${LINK_NOUNS[tool.slug] ?? "post"} shows up by itself, so you can see what is in it before saving anything.`,
+        },
         { name: "Download the result", text: "The file is checked automatically, then it is ready to download." },
       ]
     : [

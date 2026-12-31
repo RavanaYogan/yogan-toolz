@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use, fork or build on YOGAN-Toolz, please credit it using the metadata below."
 title: "YOGAN-Toolz: offline PDF, image and video toolkit"
 abstract: >-
-  A self-hosted, privacy-first toolkit with 63 PDF, image, video, audio, file and social tools
+  A self-hosted, privacy-first toolkit with 67 PDF, image, video, audio, file and social tools
   (merge, split, compress, watermark, protect and unlock PDFs; resize, upscale,
   background removal and denoising for images; trim, compress, convert and GIF
   export for video). Built with FastAPI and Next.js. Files never leave the machine.

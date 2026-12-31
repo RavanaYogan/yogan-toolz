@@ -8,6 +8,7 @@ from app.config import settings
 from app.processors.social_video_download import (
     instagram_post_download_processor,
     social_video_download_processor,
+    threads_download_processor,
 )
 from app.processors.video_compress import video_compress_processor
 from app.processors.video_convert import video_convert_processor
@@ -19,6 +20,7 @@ from app.processors.video_rotate import video_rotate_processor
 from app.processors.video_speed import video_speed_processor
 from app.processors.video_to_gif import video_to_gif_processor
 from app.processors.video_trim import video_trim_processor
+from app.processors.youtube_download import youtube_download_processor, youtube_mp3_processor
 from app.schemas.common import ProcessResponse
 from app.schemas.media import (
     CompressVideoRequest,
@@ -38,8 +40,13 @@ from app.schemas.media import (
     VideoFramesRequest,
     VideoFramesResponse,
     VideoToGifRequest,
+    YouTubeDownloadRequest,
+    YouTubeInfoResponse,
+    YouTubeMp3Request,
+    YouTubeQuality,
 )
-from app.services import ffmpeg_service, social_video_service
+from app.services import ffmpeg_service, social_video_service, threads_service, youtube_service
+from app.services.auth_service import require_admin
 from app.services.file_service import file_service
 from app.services.large_upload_service import require_within_limit
 from app.services.tool_service import resolve_inputs, run_tool
@@ -275,11 +282,7 @@ def _post_filename(info: social_video_service.PostInfo) -> str:
     return f"{stem}.mp4" if info.items[0].kind == "video" else f"{stem}.jpg"
 
 
-@router.post("/instagram-post-info", response_model=InstagramPostInfoResponse)
-def instagram_post_info(request: SocialVideoInfoRequest) -> InstagramPostInfoResponse:
-    """List the photos and videos in a post before anything is saved."""
-    _require_downloads()
-    info = social_video_service.probe_post(request.url)
+def _post_info(info: social_video_service.PostInfo, filename: str) -> InstagramPostInfoResponse:
     return InstagramPostInfoResponse(
         title=info.title,
         uploader=info.uploader,
@@ -289,10 +292,18 @@ def instagram_post_info(request: SocialVideoInfoRequest) -> InstagramPostInfoRes
             for item in info.items
         ],
         direct_urls=info.direct_urls,
-        filename=_post_filename(info),
+        filename=filename,
         size_bytes=info.size_bytes,
         duration=info.duration,
     )
+
+
+@router.post("/instagram-post-info", response_model=InstagramPostInfoResponse)
+def instagram_post_info(request: SocialVideoInfoRequest) -> InstagramPostInfoResponse:
+    """List the photos and videos in a post before anything is saved."""
+    _require_downloads()
+    info = social_video_service.probe_post(request.url)
+    return _post_info(info, _post_filename(info))
 
 
 @router.post("/instagram-post-download", response_model=ProcessResponse)
@@ -300,3 +311,101 @@ def instagram_post_download(request: SocialVideoDownloadRequest) -> ProcessRespo
     _require_downloads()
     info = social_video_service.probe_post(request.url, for_preview=False)
     return run_tool(instagram_post_download_processor, _post_filename(info), url=request.url)
+
+
+@router.post("/instagram-story-info", response_model=InstagramPostInfoResponse)
+def instagram_story_info(request: SocialVideoInfoRequest) -> InstagramPostInfoResponse:
+    """List the videos in a Story or Highlight. Admins only: it signs in to Instagram."""
+    _require_downloads()
+    require_admin()
+    info = social_video_service.probe_post(request.url, story=True)
+    return _post_info(info, _post_filename(info))
+
+
+@router.post("/instagram-story-download", response_model=ProcessResponse)
+def instagram_story_download(request: SocialVideoDownloadRequest) -> ProcessResponse:
+    _require_downloads()
+    require_admin()
+    info = social_video_service.probe_post(request.url, for_preview=False, story=True)
+    return run_tool(
+        instagram_post_download_processor, _post_filename(info), url=request.url, story=True
+    )
+
+
+def _threads_filename(info: social_video_service.PostInfo) -> str:
+    suffix = "zip" if len(info.items) > 1 else "mp4"
+    return f"{threads_service.safe_title(info.title)}.{suffix}"
+
+
+@router.post("/threads-info", response_model=InstagramPostInfoResponse)
+def threads_info(request: SocialVideoInfoRequest) -> InstagramPostInfoResponse:
+    """List the videos in a Threads post before anything is saved."""
+    _require_downloads()
+    info = threads_service.probe(request.url)
+    return _post_info(info, _threads_filename(info))
+
+
+@router.post("/threads-download", response_model=ProcessResponse)
+def threads_download(request: SocialVideoDownloadRequest) -> ProcessResponse:
+    _require_downloads()
+    info = threads_service.probe(request.url, for_preview=False)
+    return run_tool(threads_download_processor, _threads_filename(info), url=request.url)
+
+
+@router.post("/youtube-info", response_model=YouTubeInfoResponse)
+def youtube_info(request: SocialVideoInfoRequest) -> YouTubeInfoResponse:
+    """A video's details and the qualities it really has, for both YouTube tools.
+
+    Separate from the download so the page can show a preview and the choices
+    without committing anyone to fetching gigabytes.
+    """
+    _require_downloads()
+    info = youtube_service.probe(request.url)
+    best = info.qualities[0] if info.qualities else None
+    return YouTubeInfoResponse(
+        title=info.title,
+        uploader=info.uploader,
+        duration=info.duration,
+        thumbnail=info.thumbnail,
+        filename=f"{youtube_service.safe_title(info.title)}.mp4",
+        size_bytes=(best.estimated_bytes or None) if best else None,
+        qualities=[
+            YouTubeQuality(
+                height=option.height,
+                label=option.label,
+                width=option.width,
+                fps=option.fps,
+                hdr=option.hdr,
+                estimated_bytes=option.estimated_bytes,
+            )
+            for option in info.qualities
+        ],
+        audio_kbps=info.audio_kbps,
+    )
+
+
+@router.post("/youtube-download", response_model=ProcessResponse)
+def youtube_download(request: YouTubeDownloadRequest) -> ProcessResponse:
+    """Admins only. The lookup is shared with YouTube to MP3, which every signed-in user has."""
+    _require_downloads()
+    require_admin()
+    info = youtube_service.probe(request.url, for_preview=False)
+    label = youtube_service.QUALITY_LABELS[request.height]
+    return run_tool(
+        youtube_download_processor,
+        f"{youtube_service.safe_title(info.title)}-{label}.mp4",
+        url=request.url,
+        height=request.height,
+    )
+
+
+@router.post("/youtube-mp3", response_model=ProcessResponse)
+def youtube_mp3(request: YouTubeMp3Request) -> ProcessResponse:
+    _require_downloads()
+    info = youtube_service.probe(request.url, for_preview=False)
+    return run_tool(
+        youtube_mp3_processor,
+        f"{youtube_service.safe_title(info.title)}.mp3",
+        url=request.url,
+        kbps=request.kbps,
+    )

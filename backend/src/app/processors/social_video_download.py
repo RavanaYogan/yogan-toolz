@@ -1,4 +1,4 @@
-"""Pinterest, Instagram Reels and Instagram Post download.
+"""Pinterest, Instagram and Threads download.
 
 Library: yt-dlp, the bundled ffmpeg to mux, zipfile (stdlib) for carousels.
 Every produced video is re-opened before it is handed over, so a page that
@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 from app.processors.base import Outcome, PDFProcessor
-from app.services import social_video_service
+from app.services import social_video_service, threads_service
 from app.services.validation_service import ValidationError, validation_service
 
 
@@ -81,23 +81,29 @@ class InstagramPostDownloadProcessor(PDFProcessor):
     """One photo or video comes back as itself; a carousel comes back as a ZIP."""
 
     name = "instagram_post_download"
+    source = "Instagram"
 
-    def _run(self, output_path: Path, *, url: str) -> Outcome:
+    def _save(self, url: str, parts_dir: Path, story: bool) -> list[Path]:
+        if story:
+            return social_video_service.download_post(url, parts_dir, story=True)
+        return social_video_service.download_post(url, parts_dir)
+
+    def _run(self, output_path: Path, *, url: str, story: bool = False) -> Outcome:
         parts_dir = output_path.parent / "parts"
         parts_dir.mkdir(exist_ok=True)
         try:
-            saved = social_video_service.download_post(url, parts_dir)
+            saved = self._save(url, parts_dir, story)
             for part in saved:
                 if part.suffix == ".mp4":
                     try:
                         validation_service.inspect_video(part)
                     except ValidationError:
                         raise ValidationError(
-                            "Instagram did not return a playable video. Nothing was saved."
+                            f"{self.source} did not return a playable video. Nothing was saved."
                         ) from None
 
             videos = sum(1 for part in saved if part.suffix == ".mp4")
-            details = {"Source": "Instagram", "Items": _describe_items(len(saved) - videos, videos)}
+            details = {"Source": self.source, "Items": _describe_items(len(saved) - videos, videos)}
             if output_path.suffix == ".zip":
                 with zipfile.ZipFile(output_path, "w", zipfile.ZIP_STORED) as archive:
                     for part in saved:
@@ -115,3 +121,16 @@ class InstagramPostDownloadProcessor(PDFProcessor):
 
 
 instagram_post_download_processor = InstagramPostDownloadProcessor()
+
+
+class ThreadsDownloadProcessor(InstagramPostDownloadProcessor):
+    """The videos of a Threads post, checked and packed as Instagram's are."""
+
+    name = "threads_download"
+    source = "Threads"
+
+    def _save(self, url: str, parts_dir: Path, story: bool) -> list[Path]:
+        return threads_service.download(url, parts_dir)
+
+
+threads_download_processor = ThreadsDownloadProcessor()

@@ -32,8 +32,11 @@ LOOKUP_TOOLS = {
     "form-fields",
     "instagram-post-info",
     "instagram-reels-info",
+    "instagram-story-info",
     "pinterest-info",
+    "threads-info",
     "video-frames",
+    "youtube-info",
 }
 
 

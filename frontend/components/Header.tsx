@@ -9,7 +9,7 @@ import AccountMenu from "@/components/AccountMenu";
 import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { HOSTED, SITE_NAME } from "@/lib/site";
-import { DOMAIN_META, LIVE_DOMAINS, TOOLS_BY_CATEGORY } from "@/lib/tools";
+import { DOMAIN_META, LIVE_DOMAINS, TOOLS_BY_CATEGORY, hiddenFromPublic } from "@/lib/tools";
 import type { Tool } from "@/lib/tools";
 
 function MenuItem({ tool, onNavigate }: { tool: Tool; onNavigate: () => void }) {
@@ -191,7 +191,7 @@ export default function Header() {
                     </h2>
                     <ul className="space-y-0.5">
                       {tools.map((tool) => (
-                        <li key={tool.slug}>
+                        <li key={tool.slug} data-admin-only={hiddenFromPublic(tool) || undefined}>
                           <MenuItem tool={tool} onNavigate={() => setOpen(false)} />
                         </li>
                       ))}
