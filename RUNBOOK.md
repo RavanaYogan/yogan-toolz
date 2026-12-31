@@ -534,7 +534,7 @@ flip `available` last.
 
 Every other tool in this repo works on a file you already have. YouTube
 download, YouTube to MP3, Pinterest download, Instagram Reels download,
-Instagram Post download, Instagram Story download and Threads video download, grouped in the Social hub at `/social`, fetch instead, which makes them the only exceptions to
+Instagram Post download, Instagram Story download and Threads video download, in the Social hub at `/social` (YouTube to MP3 is in the Audio hub at `/audio`), fetch instead, which makes them the only exceptions to
 the offline guarantee and worth understanding before you run or ship them.
 
 ### What they do and do not send
