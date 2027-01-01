@@ -202,6 +202,13 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
             b[0] -= (x * push) / nb;
             b[1] -= (y * push) / nb;
           }
+      // One that would cross the file goes behind it, same place and size on screen, so the file stays readable
+      for (const d of places) {
+        const near = nearer(d[2]);
+        if (d[2] < -1 || Math.abs(d[0] * near) > 2.3 || Math.abs(d[1] * near) > 2.1) continue;
+        d[2] = -1.2;
+        for (const i of [0, 1, 4]) d[i] *= near / nearer(d[2]);
+      }
     };
     const add = (k, geometry, material, places) => {
       const m = new T.InstancedMesh(geometry, material, places.length);
