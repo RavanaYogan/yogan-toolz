@@ -50,7 +50,7 @@ function Controls({
       </Field>
 
       <SubmitButton
-        label="CROP IMAGE"
+        label="Crop image"
         busy={busy}
         disabled={region.width < 1 || region.height < 1}
         onClick={() => run(region)}

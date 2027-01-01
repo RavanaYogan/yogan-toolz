@@ -36,7 +36,7 @@ function Controls({
       </Field>
 
       <SubmitButton
-        label="ROTATE VIDEO"
+        label="Rotate video"
         busy={busy}
         onClick={() => run({ angle: Number(angle) })}
       />

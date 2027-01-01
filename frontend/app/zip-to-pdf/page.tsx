@@ -22,7 +22,7 @@ export default function ZipToPdfPage() {
             Files go in name order, folders included, so page2 comes before
             page10. Password protected PDFs inside are skipped.
           </p>
-          <SubmitButton label="CONVERT TO PDF" busy={busy} onClick={() => run({})} />
+          <SubmitButton label="Convert to PDF" busy={busy} onClick={() => run({})} />
         </>
       )}
     />

@@ -144,7 +144,7 @@ function RedactControls({
       </p>
 
       <SubmitButton
-        label="REDACT PDF"
+        label="Redact PDF"
         busy={busy}
         disabled={boxes.length === 0 && terms.length === 0}
         onClick={() => run({ boxes, terms, match_case: matchCase })}

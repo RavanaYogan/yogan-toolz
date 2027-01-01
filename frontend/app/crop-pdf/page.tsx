@@ -32,7 +32,7 @@ export default function CropPage() {
           <p className="mb-4 text-xs text-muted">
             Cropping hides content, it does not delete it. To truly remove text, use Redact.
           </p>
-          <SubmitButton label="CROP PDF" busy={busy} disabled={!anySet}
+          <SubmitButton label="Crop PDF" busy={busy} disabled={!anySet}
             onClick={() => run({
               left: Number(left), top: Number(top),
               right: Number(right), bottom: Number(bottom),

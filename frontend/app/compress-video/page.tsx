@@ -65,7 +65,7 @@ function Controls({
       )}
 
       <LocalVideoButton
-        label="COMPRESS VIDEO"
+        label="Compress video"
         busyVerb="Compressing"
         busy={busy}
         percent={percent}

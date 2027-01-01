@@ -25,16 +25,23 @@ export default function AccountMenu() {
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [open]);
 
-  if (loading) return <span className="ml-auto h-9 w-20" aria-hidden />;
+  const round =
+    "grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors sm:h-10 sm:w-10";
+  const outline = "text-foreground/80 shadow-[inset_0_0_0_1.5px_var(--line)] hover:bg-accent/[0.1] hover:text-foreground";
+
+  if (loading) return <span className={round} aria-hidden />;
 
   if (!user) {
-    if (pathname === "/login") return <span className="ml-auto" />;
+    // On the sign-in page itself there is nowhere else to go.
+    if (pathname === "/login") return null;
     return (
       <Link
         href={`/login?next=${encodeURIComponent(pathname)}`}
-        className="btn-liquid ml-auto shrink-0 whitespace-nowrap px-3.5 py-2 text-sm font-semibold max-[360px]:px-2.5 max-[360px]:text-[13px] sm:px-4"
+        aria-label="Sign in"
+        title="Sign in"
+        className={`${round} ${outline}`}
       >
-        Sign in
+        <UserRound size={18} aria-hidden />
       </Link>
     );
   }
@@ -46,16 +53,18 @@ export default function AccountMenu() {
   }
 
   return (
-    <div ref={menuRef} className="relative ml-auto">
+    <div ref={menuRef} className="relative">
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-foreground/80 transition-colors hover:bg-accent/[0.07] hover:text-foreground"
+        aria-label="Your account"
+        title={user.email}
+        // Filled once somebody is signed in, so the two states never look alike.
+        className={`${round} cursor-pointer bg-fill text-on-fill hover:bg-fill-strong`}
       >
-        <UserRound size={16} aria-hidden />
-        <span className="hidden max-w-40 truncate sm:inline">{user.email}</span>
+        <UserRound size={18} aria-hidden />
       </button>
       {open && (
         // The wrapper places the menu: panel-solid sets position: relative, which beats Tailwind's absolute.

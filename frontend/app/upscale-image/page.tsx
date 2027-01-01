@@ -70,7 +70,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="UPSCALE IMAGE"
+        label="Upscale image"
         busy={busy}
         disabled={tooBig}
         onClick={() => run({ scale: factor, sharpen })}

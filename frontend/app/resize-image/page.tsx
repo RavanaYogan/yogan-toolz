@@ -87,7 +87,7 @@ function Controls({
       </div>
 
       <SubmitButton
-        label="RESIZE IMAGE"
+        label="Resize image"
         busy={busy}
         onClick={() => run({ width, height, mode })}
       />

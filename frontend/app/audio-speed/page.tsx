@@ -47,7 +47,7 @@ function Controls({
       </Field>
       <AudioFormatField value={format} onChange={setFormat} />
       <SubmitButton
-        label={factor < 1 ? "SLOW DOWN" : "SPEED UP"}
+        label={factor < 1 ? "Slow down" : "Speed up"}
         busy={busy}
         disabled={factor === 1}
         onClick={() => run({ factor, format })}

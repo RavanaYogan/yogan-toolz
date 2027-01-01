@@ -43,7 +43,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="COMPRESS IMAGE"
+        label="Compress image"
         busy={busy}
         onClick={() => run({ quality })}
       />

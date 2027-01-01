@@ -36,7 +36,7 @@ function Controls({ busy, run }: { busy: boolean; run: (payload: Record<string, 
         </div>
       </Field>
       <AudioFormatField value={format} onChange={setFormat} />
-      <SubmitButton label="CHANGE VOLUME" busy={busy} onClick={() => run({ percent, format })} />
+      <SubmitButton label="Change volume" busy={busy} onClick={() => run({ percent, format })} />
     </>
   );
 }

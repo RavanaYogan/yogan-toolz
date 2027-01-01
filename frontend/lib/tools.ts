@@ -43,13 +43,13 @@ export const DOMAIN_META: Record<
     label: "Images",
     title: "Image tools",
     blurb:
-      "Resize, compress, retouch and convert pictures — and move between images and pages.",
+      "Resize, compress, retouch and convert pictures, and move between images and PDF pages.",
   },
   video: {
     href: "/videos",
     label: "Videos",
     title: "Video tools",
-    blurb: "Turn footage into something you can drop into a document or a chat.",
+    blurb: "Trim, join, compress and convert clips, or turn them into a GIF for a chat or a document.",
   },
   audio: {
     href: "/audio",

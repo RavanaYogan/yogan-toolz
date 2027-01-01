@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
+import ErrorNote from "@/components/ErrorNote";
 import ToolShell from "@/components/ToolShell";
 import UploadStatus from "@/components/UploadStatus";
 import UploadZone from "@/components/UploadZone";
@@ -66,14 +67,7 @@ export default function MergePdfPage() {
       slug="merge-pdf"
       description="Combine multiple PDFs into one document, in the order you choose."
     >
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote message={error} />}
 
       {result ? (
         <CompletedState result={result} onReset={reset} />
@@ -85,7 +79,7 @@ export default function MergePdfPage() {
           onFiles={upload.start}
         />
       ) : (
-        <div>
+        <div className="work">
           <p className="mb-4 text-sm text-muted">
             {files.length} files · {totalPages} pages total
           </p>
@@ -171,9 +165,9 @@ export default function MergePdfPage() {
             type="button"
             onClick={handleMerge}
             disabled={busy || uploading || files.length < MIN_FILES}
-            className="mt-8 w-full rounded-lg bg-accent px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-8 w-full btn-liquid px-8 py-4 text-lg font-semibold"
           >
-            {busy ? "Merging…" : "MERGE PDF"}
+            {busy ? "Merging…" : "Merge PDF"}
           </button>
           {files.length < MIN_FILES && (
             <p className="mt-3 text-center text-sm text-muted">

@@ -54,7 +54,7 @@ function Controls({
       </Field>
 
       <LocalVideoButton
-        label="CONVERT VIDEO"
+        label="Convert video"
         busyVerb="Converting"
         busy={busy}
         percent={percent}

@@ -3,10 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
-  Light and hand-drawn. Light gray desk, white paper, red ink. Icons are drawn
-  in dark red pen on white; at night the pen turns white on dark gray paper and
-  the red ink stays. Icon tiles get the hand-inked look through the #sketchy
-  filters in the root layout.
+  White panels on paper tinted in the page's colour, with icons drawn in pen on
+  top. Colours per kind of file and the shared page parts live in theme.css.
 */
 
 :root {
@@ -19,11 +17,9 @@
   --ink: #1c1c1f;
   /* The ink as bare channels, for translucent borders and shadows: rgb(var(--ink-rgb) / 0.12). */
   --ink-rgb: 28 28 31;
-  --ink-muted: rgb(28 28 31 / 0.68);
-  --ink-faint: rgb(28 28 31 / 0.48);
+  --ink-muted: rgb(28 28 31 / 0.74);
+  --ink-faint: rgb(28 28 31 / 0.64);
   --panel-shadow: 0 10px 30px -22px rgb(0 0 0 / 0.28);
-  --glow-violet: rgb(200 30 30 / 0.06);
-  --glow-sky: rgb(255 255 255 / 0.7);
 
   --accent: #c62828;
   --accent-strong: #a31f1f;
@@ -40,8 +36,6 @@
   --badge-mark: #ffffff;
 
   --radius-pane: 18px;
-  /* Uneven corners read as a hand-drawn box. */
-  --radius-sketch: 22% 34% 26% 38% / 36% 24% 38% 22%;
 }
 
 /* Dark: dark gray paper, white pen, the same red ink lifted for contrast. */
@@ -54,11 +48,9 @@
 
   --ink: #f2f2f3;
   --ink-rgb: 242 242 243;
-  --ink-muted: rgb(242 242 243 / 0.72);
-  --ink-faint: rgb(242 242 243 / 0.5);
+  --ink-muted: rgb(242 242 243 / 0.76);
+  --ink-faint: rgb(242 242 243 / 0.62);
   --panel-shadow: 0 14px 34px -22px rgb(0 0 0 / 0.9);
-  --glow-violet: rgb(229 72 77 / 0.12);
-  --glow-sky: rgb(255 255 255 / 0.03);
 
   --accent: #e5484d;
   --accent-strong: #cc3a3f;
@@ -83,9 +75,11 @@
   --color-accent-strong: var(--accent-strong);
   --color-accent-2: var(--accent-2);
   --color-accent-3: var(--accent-3);
-  --font-sans: var(--font-geist-sans);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
+  --color-on-fill: var(--on-fill);
+  --font-sans: var(--font-site);
   --font-mono: var(--font-geist-mono);
-  --font-hand: var(--font-caveat);
 }
 
 html {
@@ -116,14 +110,9 @@ html.theme-fade *::after {
 }
 
 body {
-  /* One glow at the top only: repeated tiles leave a hard edge every screen height. */
   background-color: var(--void);
-  background-image:
-    radial-gradient(1200px 500px at 10% -10%, var(--glow-violet), transparent 60%),
-    radial-gradient(900px 420px at 95% 0%, var(--glow-sky), transparent 60%);
-  background-repeat: no-repeat;
   color: var(--ink);
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-site), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   /* iOS: no gray flash on every tap; buttons show their own pressed state. */
@@ -142,6 +131,16 @@ body {
 ::selection {
   background: rgb(var(--accent-rgb) / 0.25);
   color: var(--ink);
+}
+
+/* The page scrolls without showing a bar. Boxes that scroll inside a page keep theirs, so it stays clear that there is more. */
+html,
+.no-bar {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+.no-bar::-webkit-scrollbar {
+  display: none;
 }
 
 ::-webkit-scrollbar {
@@ -168,7 +167,7 @@ body {
   border-radius: 6px;
 }
 
-/* Panels: white paper with a hand-inked outline. `.glass` keeps its name. */
+/* Panels: white paper with a thin outline. `.glass` keeps its name. */
 .glass,
 .panel-solid {
   position: relative;
@@ -182,7 +181,7 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  border: 1.6px solid var(--line);
+  border: 1px solid var(--line);
   border-radius: inherit;
   pointer-events: none;
   transition: border-color 0.15s ease;
@@ -201,8 +200,8 @@ body {
   .card-lift:hover,
   .glass-hover:hover {
     background: var(--surface-hover);
-    transform: translateY(-2px) rotate(-0.25deg);
-    box-shadow: 4px 6px 0 -1px rgb(var(--accent-rgb) / 0.18);
+    transform: translateY(-3px);
+    box-shadow: 0 18px 30px -20px rgb(var(--accent-rgb) / 0.6);
   }
 
   .card-lift:hover::before,
@@ -230,28 +229,15 @@ body {
   }
 }
 
-/* Icon tiles: a hand-drawn box of paper with the icon drawn in pen. A tile may set --tile-ink and --tile-tint to recolour itself. */
+/* Icon tiles: the drawing on a square tinted in the page's colour. A tile may set --tile-ink and --tile-tint to recolour itself. */
 .tile {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sketch);
-  border: 1.8px solid var(--tile-ink, var(--badge));
-  background: var(--tile-tint, var(--paper));
+  border-radius: 24%;
+  background: var(--tile-tint, color-mix(in srgb, var(--accent) 11%, var(--surface)));
   color: var(--tile-ink, var(--pen));
-}
-
-/* A second, slightly turned pencil line, as when a box is sketched twice. */
-.tile::after {
-  content: "";
-  position: absolute;
-  inset: -3px -2px -2px -3px;
-  border: 1.4px solid var(--tile-glow, var(--pen-soft));
-  border-radius: 34% 22% 38% 26% / 24% 36% 22% 38%;
-  transform: rotate(-4deg);
-  filter: url(#sketchy);
-  pointer-events: none;
 }
 
 .tile svg {
@@ -263,34 +249,28 @@ body {
 /* A recoloured tile glares on night paper: derive a deep tint and a light ink from its hue. */
 .dark .tile[style*="--tile-ink"] {
   --tile-ink-night: color-mix(in srgb, var(--tile-ink) 45%, white);
-  border-color: var(--tile-ink-night);
   background: color-mix(in srgb, var(--tile-ink) 26%, var(--surface));
   color: var(--tile-ink-night);
 }
 
 .btn-liquid {
-  border-radius: 12px;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: 3px 4px 0 0 var(--accent-2);
+  border-radius: 99px;
+  background: var(--fill);
+  color: var(--on-fill);
   transition:
     background-color 0.15s ease,
     transform 0.15s ease,
-    box-shadow 0.15s ease,
     opacity 0.15s ease;
 }
 
 @media (hover: hover) {
   .btn-liquid:hover:not(:disabled) {
-    background: var(--accent-strong);
-    transform: translate(-1px, -1px);
-    box-shadow: 4px 5px 0 0 var(--accent-2);
+    background: var(--fill-strong);
   }
 }
 
 .btn-liquid:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 0 var(--accent-2);
+  transform: scale(0.98);
 }
 
 .btn-liquid:disabled {
@@ -299,7 +279,7 @@ body {
 }
 
 .btn-ghost {
-  border-radius: 12px;
+  border-radius: 99px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1.5px var(--line);
   transition:
@@ -314,29 +294,23 @@ body {
   }
 }
 
-/* Handwritten accent text, for short labels and highlights only. */
-.hand {
-  font-family: var(--font-caveat), "Comic Sans MS", cursive;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+/* Where files go in: a dashed edge in the page's colour. */
+.drop-zone {
+  transition: background-color 0.2s ease;
 }
 
-/* A marker-pen underline under a highlighted word. */
-.scribble {
-  position: relative;
-  isolation: isolate;
+.drop-zone::before {
+  inset: 12px;
+  border: 2px dashed rgb(var(--accent-rgb) / 0.45);
+  border-radius: 12px;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
-.scribble::after {
-  content: "";
-  position: absolute;
-  left: -2%;
-  right: -2%;
-  bottom: -0.12em;
-  height: 0.38em;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M3 14 C 40 4, 80 18, 120 8 S 180 6, 197 11' fill='none' stroke='%23c62828' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
-  z-index: -1;
+.drop-zone.is-over::before {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.08);
 }
 
 /* The segmented filter control: the pill frame stays still while the row inside
@@ -388,7 +362,7 @@ body {
   top: 5px;
   left: 0;
   border-radius: 999px;
-  background: rgb(var(--accent-rgb) / 0.12);
+  background: var(--fill);
   transition:
     transform 0.2s ease,
     width 0.2s ease,
@@ -433,12 +407,7 @@ body {
   font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144;
   letter-spacing: -0.025em;
   padding-bottom: 0.08em;
-  background: linear-gradient(100deg, #1c1c1f 0%, #7f1d1d 45%, #c62828 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  /* Black on the light bar, white on the dark one. */
+  color: var(--ink);
 }
 
-.dark .brand-wordmark {
-  background-image: linear-gradient(100deg, #f4f4f5 0%, #ffb3b3 50%, #e5484d 100%);
-}

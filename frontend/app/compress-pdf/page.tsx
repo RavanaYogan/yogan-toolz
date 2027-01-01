@@ -44,7 +44,7 @@ export default function CompressPdfPage() {
               ]}
             />
           </Field>
-          <SubmitButton label="COMPRESS PDF" busy={busy} onClick={() => run({ level })} />
+          <SubmitButton label="Compress PDF" busy={busy} onClick={() => run({ level })} />
         </>
       )}
     />

@@ -86,7 +86,7 @@ function Controls({
       </Field>
 
       <LocalVideoButton
-        label="CROP VIDEO"
+        label="Crop video"
         busyVerb="Cropping"
         busy={busy}
         percent={percent}

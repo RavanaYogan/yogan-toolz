@@ -39,7 +39,7 @@ export default function WatermarkPage() {
               onChange={(e) => setFontSize(e.target.value)}
               className="w-full accent-[var(--accent)]" aria-label="Font size" />
           </Field>
-          <SubmitButton label="ADD WATERMARK" busy={busy} disabled={!text.trim()}
+          <SubmitButton label="Add watermark" busy={busy} disabled={!text.trim()}
             onClick={() => run({
               text,
               opacity: Number(opacity) / 100,

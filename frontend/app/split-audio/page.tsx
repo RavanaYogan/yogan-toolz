@@ -68,7 +68,7 @@ function Controls({
 
       <AudioFormatField value={format} onChange={setFormat} />
       <SubmitButton
-        label="SPLIT AUDIO"
+        label="Split audio"
         busy={busy}
         disabled={tooMany || tooFew}
         onClick={() => run({ mode, parts, every_seconds: every, format })}

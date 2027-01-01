@@ -220,7 +220,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="CONVERT TO GIF"
+        label="Convert to GIF"
         busy={busy}
         disabled={tooShort}
         onClick={() =>

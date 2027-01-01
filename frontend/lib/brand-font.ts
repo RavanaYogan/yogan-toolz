@@ -4,5 +4,6 @@ import { Fraunces } from "next/font/google";
 export const brandFont = Fraunces({
   subsets: ["latin"],
   axes: ["SOFT", "WONK", "opsz"],
+  variable: "--font-brand",
   display: "swap",
 });

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
+import ErrorNote from "@/components/ErrorNote";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
 import { ApiError, runTool } from "@/lib/api";
@@ -90,14 +91,7 @@ export default function OrganizePdfPage() {
       slug="organize-pdf"
       description="Sort pages however you like. Drag to reorder, or delete the ones you don't need."
     >
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote message={error} />}
 
       {result ? (
         <CompletedState result={result} onReset={reset} />
@@ -116,7 +110,7 @@ export default function OrganizePdfPage() {
           )}
         </>
       ) : (
-        <div>
+        <div className="work">
           <p className="mb-4 text-sm text-muted">
             {file.filename} · {pages.length} of {file.page_count} pages kept
             {removedCount > 0 && ` · ${removedCount} removed`}
@@ -190,9 +184,9 @@ export default function OrganizePdfPage() {
             type="button"
             onClick={organize}
             disabled={busy || pages.length === 0}
-            className="mt-8 w-full rounded-lg bg-accent px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-8 w-full btn-liquid px-8 py-4 text-lg font-semibold"
           >
-            {busy ? "Working…" : "ORGANIZE PDF"}
+            {busy ? "Working…" : "Organize PDF"}
           </button>
           {pages.length === 0 && (
             <p className="mt-3 text-center text-sm text-muted">

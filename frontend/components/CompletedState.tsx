@@ -9,6 +9,7 @@ import { DoneDoodle } from "@/components/Doodles";
 import ZoomableImage from "@/components/ZoomableImage";
 import { previewUrl } from "@/lib/api";
 import type { ProcessResult } from "@/lib/api";
+import { useBringIntoView } from "@/lib/useBringIntoView";
 
 type Props = {
   result: ProcessResult;
@@ -43,6 +44,7 @@ export default function CompletedState({
   onReset,
   beforeUrl,
 }: Props) {
+  const card = useBringIntoView<HTMLDivElement>(result.result_id);
   const summary = summarise(result);
   const details = Object.entries(result.details ?? {});
   const name = result.filename.toLowerCase();
@@ -53,16 +55,9 @@ export default function CompletedState({
   const output = result.local_url ?? previewUrl(result.result_id, result.download_token);
 
   return (
-    <div className="glass rise overflow-hidden p-10 text-center">
+    <div ref={card} className="glass rise scroll-mt-24 overflow-hidden p-10 text-center">
       <div className="mb-6 flex justify-center">
-        <span
-          className="tile h-16 w-16"
-          style={{
-            ["--tile-tint" as string]: "#dcfce7",
-            ["--tile-ink" as string]: "#15803d",
-            ["--tile-glow" as string]: "#86efac",
-          }}
-        >
+        <span className="tile h-16 w-16">
           <DoneDoodle size={48} aria-hidden />
         </span>
       </div>

@@ -36,7 +36,7 @@ function Controls({
       </Field>
 
       <SubmitButton
-        label="APPLY SPEED"
+        label="Apply speed"
         busy={busy}
         onClick={() => run({ factor })}
       />

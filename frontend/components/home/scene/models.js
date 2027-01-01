@@ -18,6 +18,25 @@ function parts(root) {
   return found;
 }
 
+/** How far the writing point sticks out of the nose of the pen. */
+const NIB = 0.15;
+
+/** The model is a pen with its points in. This is the one that is out: a steel cone with an ink ball, tip at the origin. */
+function makeNib() {
+  const nib = new T.Group(),
+    steel = new T.MeshStandardMaterial({ color: "#c4c8d0", metalness: 0.9, roughness: 0.25 }),
+    ink = new T.MeshStandardMaterial({ roughness: 0.3 });
+  const part = (geometry, material, y) => {
+    const o = new T.Mesh(geometry, material);
+    o.position.y = y;
+    nib.add(o);
+  };
+  part(new T.CylinderGeometry(0.03, 0.03, 0.09, 24), steel, NIB - 0.02);
+  part(new T.CylinderGeometry(0.03, 0.013, 0.067, 24), steel, 0.0515);
+  part(new T.SphereGeometry(0.016, 20, 14), ink, 0.016);
+  return { nib, ink };
+}
+
 /** Tip at the origin, standing up along y, clip in front. The three buttons show the modes the grip does not. */
 export async function loadPen(ink) {
   const { scene } = await load("pen");
@@ -30,7 +49,12 @@ export async function loadPen(ink) {
       o.material = ink;
     }
   });
-  return { object: scene, keys: [key2, key3, key1] };
+  // The middle of the nose is a little off the model's own axis.
+  scene.position.set(-0.009, NIB, -0.0035);
+  const { nib, ink: nibInk } = makeNib();
+  const object = new T.Group();
+  object.add(scene, nib);
+  return { object, keys: [key2, key3, key1], nibInk };
 }
 
 /** Lens in the middle facing the viewer, handle straight down. */

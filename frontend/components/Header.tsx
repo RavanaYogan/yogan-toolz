@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, LayoutGrid } from "lucide-react";
 
 import AccountMenu from "@/components/AccountMenu";
+import HomeLink from "@/components/HomeLink";
 import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { HOSTED, SITE_NAME } from "@/lib/site";
@@ -21,7 +22,7 @@ function MenuItem({ tool, onNavigate }: { tool: Tool; onNavigate: () => void }) 
       </span>
       <span className="min-w-0 truncate text-sm">{tool.title}</span>
       {tool.isNew && (
-        <span className="ml-1 shrink-0 text-[9px] font-semibold uppercase tracking-wider text-accent">
+        <span className="ml-1 shrink-0 text-[11px] font-semibold text-accent">
           New
         </span>
       )}
@@ -83,40 +84,20 @@ export default function Header() {
   }, [open]);
 
   return (
-    <div ref={navRef} className="sticky top-0 z-50 px-3 pt-3 sm:px-5 sm:pt-4">
+    <div ref={navRef} className="sticky top-0 z-50 px-2 pt-3 sm:px-5 sm:pt-4">
+      {/* Only what every page needs, in the middle: the logo, all tools, the theme and the account. */}
       <header
-        className={`panel-solid mx-auto flex max-w-7xl items-center gap-1 px-2 transition-all duration-500 min-[360px]:px-3 sm:px-4 ${
-          scrolled ? "h-14" : "h-16"
+        className={`site-bar mx-auto flex w-fit max-w-full items-center gap-0.5 rounded-full pl-2 pr-1.5 transition-all duration-500 sm:gap-1 sm:pl-3 sm:pr-2 ${
+          scrolled ? "h-12 sm:h-13" : "h-13 sm:h-15"
         }`}
       >
-        <Link
-          href="/"
+        <HomeLink
           onClick={() => setOpen(false)}
           aria-label={`${SITE_NAME} home`}
-          className="mr-1 flex shrink-0 items-center pl-1 sm:mr-3"
+          className="mr-1 flex shrink-0 items-center rounded-full sm:mr-3"
         >
           <Wordmark size="header" />
-        </Link>
-
-        {LIVE_DOMAINS.map((domain) => {
-          const { href, label } = DOMAIN_META[domain];
-          const current = pathname === href;
-          return (
-            <Link
-              key={domain}
-              href={href}
-              onClick={() => setOpen(false)}
-              aria-current={current ? "page" : undefined}
-              className={`hidden rounded-xl px-3 py-2 text-sm font-medium transition-colors lg:block ${
-                current
-                  ? "bg-accent/[0.1] text-foreground"
-                  : "text-foreground/75 hover:bg-accent/[0.07] hover:text-foreground"
-              }`}
-            >
-              {label}
-            </Link>
-          );
-        })}
+        </HomeLink>
 
         <button
           type="button"
@@ -124,58 +105,43 @@ export default function Header() {
           aria-haspopup="true"
           aria-label="All tools"
           onClick={() => setOpen((value) => !value)}
-          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-sm font-medium transition-colors max-[360px]:px-1.5 min-[400px]:px-2.5 sm:px-3 ${
-            open
-              ? "bg-accent/[0.1] text-foreground"
-              : "text-foreground/75 hover:bg-accent/[0.07] hover:text-foreground"
+          className={`flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-sm font-semibold transition-colors sm:h-10 sm:px-4 ${
+            open ? "bg-fill text-on-fill" : "text-foreground/80 hover:bg-accent/[0.1] hover:text-foreground"
           }`}
         >
-          {/* Below 400px the label gives way to an icon, so Sign in and the theme switch fit;
-              below 360px the bar's spacing tightens too, or Sign in hangs past the edge. */}
-          <LayoutGrid size={18} className="min-[400px]:hidden" aria-hidden />
-          <span className="hidden min-[400px]:inline sm:hidden">Tools</span>
+          {/* On the smallest phones the label gives way to an icon, so everything still fits on one line. */}
+          <LayoutGrid size={18} className="min-[360px]:hidden" aria-hidden />
+          <span className="hidden min-[360px]:inline sm:hidden">Tools</span>
           <span className="hidden sm:inline">All tools</span>
           <ChevronDown
             size={15}
-            className={`hidden transition-transform duration-300 min-[400px]:block ${open ? "rotate-180" : ""}`}
+            className={`hidden transition-transform duration-300 min-[360px]:block ${open ? "rotate-180" : ""}`}
             aria-hidden
           />
         </button>
 
-        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
-          <ThemeToggle />
-          {HOSTED ? (
-            <AccountMenu />
-          ) : (
-            <span className="hidden items-center gap-2 rounded-full bg-ink/[0.06] px-3 py-1.5 text-[11px] font-medium text-muted shadow-[inset_0_0_0_1px_rgb(var(--ink-rgb)/0.13)] md:flex">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              </span>
-              Files stay local
-            </span>
-          )}
-        </div>
+        <ThemeToggle />
+        {HOSTED && <AccountMenu />}
       </header>
 
       {open && (
-        <div className="mx-auto mt-2 max-w-7xl">
+        <div className="absolute inset-x-2 top-full mx-auto mt-2 max-w-7xl sm:inset-x-5">
           {/* The outline is drawn on the panel, so the list scrolls inside it rather than with it. */}
           <div className="panel-solid rise overflow-hidden">
-            <div className="max-h-[calc(100dvh-6rem)] overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-6">
-              {/* The hub links in the bar only fit from lg up, so below that they live here. */}
-              <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-5 lg:hidden">
+            <div className="no-bar max-h-[calc(100dvh-6rem)] overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-6">
+              <nav aria-label="Kinds of tools" className="mb-6 flex flex-wrap gap-2">
                 {LIVE_DOMAINS.map((domain) => {
-                  const { href, label } = DOMAIN_META[domain];
+                  const { href, title } = DOMAIN_META[domain];
                   return (
                     <Link
                       key={domain}
                       href={href}
+                      data-domain={domain}
                       onClick={() => setOpen(false)}
                       aria-current={pathname === href ? "page" : undefined}
-                      className="btn-ghost px-3 py-2 text-center text-sm font-medium"
+                      className="domain-pill"
                     >
-                      {label}
+                      {title}
                     </Link>
                   );
                 })}
@@ -186,12 +152,12 @@ export default function Header() {
               <div className="gap-6 sm:columns-2 lg:columns-3 xl:columns-4">
                 {TOOLS_BY_CATEGORY.map(({ category, tools }) => (
                   <div key={category} className="mb-6 break-inside-avoid">
-                    <h2 className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-faint">
+                    <h2 className="mb-2 px-2 text-sm font-semibold">
                       {category}
                     </h2>
                     <ul className="space-y-0.5">
                       {tools.map((tool) => (
-                        <li key={tool.slug} data-admin-only={hiddenFromPublic(tool) || undefined}>
+                        <li key={tool.slug} data-domain={tool.domain} data-admin-only={hiddenFromPublic(tool) || undefined}>
                           <MenuItem tool={tool} onNavigate={() => setOpen(false)} />
                         </li>
                       ))}
