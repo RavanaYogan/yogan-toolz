@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import LegalPage from "@/components/LegalPage";
 import { pageMetadata } from "@/lib/seo";
-import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
+import { AUTHOR, CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 
 export const metadata = pageMetadata({
   title: "Terms of Service",
@@ -30,8 +30,11 @@ export default function TermsPage() {
       <p>
         {SITE_NAME} is built on{" "}
         <a href="https://github.com/RavanaYogan/yogan-toolz">YOGAN-Toolz</a>, the open-source PDF,
-        image and video toolkit by <a href="https://github.com/RavanaYogan">Ravana Yogan</a>,
-        released under the MIT License.
+        image and video toolkit by{" "}
+        <a href={AUTHOR.url}>
+          {AUTHOR.name} ({AUTHOR.alias})
+        </a>
+        , released under the MIT License.
       </p>
       <p>
         The 3D models on the homepage are used under{" "}
