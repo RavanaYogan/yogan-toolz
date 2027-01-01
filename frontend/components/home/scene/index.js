@@ -4,6 +4,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 import { makeImages, makePdf, makeSocial, makeVideos } from "./files";
+import { fileIcons } from "./icons";
 import { S, canvas, card, clamp, dis, lerp, mesh, poly, rnd, rr, tex } from "./kit";
 import { loadMacaw, loadMagnifier, loadPen } from "./models";
 import { makeSky } from "./sky";
@@ -165,8 +166,10 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     (rnd() - 0.4) * 3,
     rnd() * 9,
   ]);
-  // Small things in the air, different per mode
-  const bits = {};
+  /** How much bigger, and further from the middle, something looks at this depth than at the file's. */
+  const nearer = (z) => 12 / (12 - z);
+  // Small things in the air, different per mode: files where the story has them, otherwise plain shapes
+  const bits = [];
   {
     const tri = new T.ExtrudeGeometry(
         poly([
@@ -176,34 +179,54 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
         ]),
         { depth: 0.05, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 3 },
       ),
-      defs = {
-        pdf: [new T.PlaneGeometry(0.26, 0.36), ["#ffffff", "#ffd9d6", "#ffffff"]],
-        images: [
-          new RoundedBoxGeometry(0.19, 0.19, 0.19, 2, 0.03),
-          ["#ffb703", "#f39a77", "#1f8a8a", "#ffffff", "#c62828"],
-        ],
+      icons = fileIcons(fonts.body),
+      shapes = {
         videos: [tri, ["#ffffff", "#ffb703", "#9db2ff"]],
         social: [new T.TorusGeometry(0.13, 0.045, 12, 26), ["#ffffff", "#c62828", "#1c1c1f"]],
       };
-    for (const [k, [geo, cols]] of Object.entries(defs)) {
-      const m = new T.InstancedMesh(
-        geo,
-        new T.MeshStandardMaterial({
-          roughness: 0.35,
-          side: T.DoubleSide,
-          emissive: k === "pdf" ? "#777" : "#000",
-        }),
-        30,
-      );
+    /** Files lying on top of each other cannot be read: pushes them apart and keeps them all small. */
+    const spread = (places) => {
+      for (const d of places) d[4] = (0.95 + (d[4] - 0.6) * 0.3) / nearer(d[2]);
+      for (let round = 0; round < 20; round++)
+        for (const a of places)
+          for (const b of places) {
+            const na = nearer(a[2]),
+              nb = nearer(b[2]),
+              x = a[0] * na - b[0] * nb,
+              y = a[1] * na - b[1] * nb,
+              far = Math.hypot(x, y);
+            if (a === b || far > 0.68) continue;
+            const push = (0.68 - far) / 2 / (far || 1);
+            a[0] += (x * push) / na;
+            a[1] += (y * push) / na;
+            b[0] -= (x * push) / nb;
+            b[1] -= (y * push) / nb;
+          }
+    };
+    const add = (k, geometry, material, places) => {
+      const m = new T.InstancedMesh(geometry, material, places.length);
       m.frustumCulled = false;
-      m.d = Array.from({ length: 30 }, (_, i) => {
+      m.d = places;
+      scene.add(m);
+      bits.push([k, m]);
+      return m;
+    };
+    for (const k of ["pdf", "images", "videos", "social"]) {
+      const places = Array.from({ length: 30 }, () => {
         const a = rnd() * 6.28,
           r = 2 + rnd() * 2.4;
-        m.setColorAt(i, new T.Color(cols[i % cols.length]));
         return [Math.cos(a) * r, Math.sin(a) * r * 0.8, rnd() * 5 - 2.6, rnd() * 6, 0.6 + rnd() * 1.1];
       });
-      scene.add(m);
-      bits[k] = m;
+      if (icons[k]) {
+        spread(places);
+        icons[k].forEach(({ geometry, material }, j) =>
+          add(k, geometry, material, places.filter((_, i) => i % icons[k].length === j)),
+        );
+      } else {
+        const [geometry, colours] = shapes[k],
+          m = add(k, geometry, new T.MeshStandardMaterial({ roughness: 0.35, side: T.DoubleSide }), places);
+        places.forEach((_, i) => m.setColorAt(i, new T.Color(colours[i % colours.length])));
+      }
     }
   }
   // Wide silk ribbons: behind the file in the hero, across the page while it is worked on
@@ -696,26 +719,44 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
       dust.instanceMatrix.needsUpdate = true;
     }
     // Air
-    for (const [n, m] of Object.entries(bits)) {
+    const unit = (2 * half) / W; // one pixel
+    for (const [n, m] of bits) {
       const v = (1 - S(0.25, 0.6, p)) * (n === shown ? swap : 0);
       m.visible = v > 0.01;
       if (!m.visible) continue;
       m.d.forEach((d, i) => {
-        const out = 1 + burst * 1.6 + S(0.1, 0.6, p) * 0.8,
-          q = phone ? 1.12 * base : 1;
+        const icon = n === "pdf" || n === "images",
+          out = 1 + burst * 1.6 + S(0.1, 0.6, p) * 0.8,
+          q = phone ? 1.12 * base : 1,
+          near = nearer(d[2]),
+          floor = (cy - tall / 2) / near;
         Q.position.set(
-          cx + d[0] * out * q + sx * d[2] * 0.12,
-          cy + d[1] * out * q + Math.sin(t * 0.8 + d[3]) * 0.12 - sy * d[2] * 0.1,
+          cx + d[0] * out * q + sx * d[2] * 0.12 + (icon ? Math.sin(t * 0.55 + d[3] * 2) * 0.16 : 0),
+          cy + d[1] * out * q + Math.sin(t * 0.8 + d[3]) * (icon ? 0.18 : 0.12) - sy * d[2] * 0.1,
           d[2],
         );
-        Q.rotation.set(d[3] + Math.sin(t * 0.5 + d[3]) * 0.22, d[3] * 2 + Math.sin(t * 0.4 + d[3] * 2) * 0.22, d[3]);
+        const nod = Math.sin(t * 0.5 + d[3]) * 0.22,
+          sway = Math.sin(t * 0.4 + d[3] * 2) * 0.22;
+        // The files keep their face to the viewer while they drift, the rest lies any way round
+        if (icon)
+          Q.rotation.set(
+            nod - sy * 0.12,
+            sway * 1.4 - 0.12 + sx * 0.16,
+            0.34 * Math.sin(d[3] * 5) + Math.sin(t * 0.6 + d[3]) * 0.14,
+          );
+        else Q.rotation.set(d[3] + nod, d[3] * 2 + sway, d[3]);
         Q.scale.setScalar(
           d[4] *
             v *
             q *
             (phone
-              ? 1 - S(cy + tall / 2 - 0.3, cy + tall / 2, Q.position.y)
-              : S(cx - 2.9, cx - 2.3, Q.position.x) * (1 - S(1.7, 2.1, Q.position.y))),
+              ? (1 - S(cy + tall / 2 - 0.3, cy + tall / 2, Q.position.y)) * S(floor + 0.1, floor + 0.3, Q.position.y)
+              : S(cx - 2.9, cx - 2.3, Q.position.x) *
+                (1 - S(1.7, 2.1, Q.position.y)) *
+                // The words in the bottom right corner stay free
+                (1 -
+                  S(half - 250 * unit, half - 205 * unit, Q.position.x * near) *
+                    (1 - S(75 * unit, 110 * unit, Q.position.y * near + half / cam.aspect)))),
         );
         Q.updateMatrix();
         m.setMatrixAt(i, Q.matrix);

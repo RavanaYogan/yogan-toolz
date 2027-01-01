@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import BrandMark from "@/components/BrandMark";
+import HomeLink from "@/components/HomeLink";
 import { HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
 import { DOMAIN_META, LIVE_DOMAINS, PUBLIC_TOOLS } from "@/lib/tools";
 import type { Domain } from "@/lib/tools";
@@ -21,10 +22,10 @@ export default function SiteFooter() {
     <footer className="site-foot">
       <div className="wrap foot-top">
         <div className="foot-brand">
-          <Link href="/" className="foot-name">
+          <HomeLink className="foot-name">
             <BrandMark />
             {SITE_NAME}
-          </Link>
+          </HomeLink>
           <p>Free, open source tools for PDFs, images, video and audio. No watermark, no ads, no paid plan.</p>
           <p>
             {HOSTED

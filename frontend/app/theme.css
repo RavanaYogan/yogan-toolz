@@ -69,42 +69,42 @@
 }
 
 :is([data-domain="audio"], body:has(main[data-domain="audio"])) {
-  --accent: #a05400;
-  --accent-strong: #7d4100;
-  --accent-rgb: 160 84 0;
-  --accent-2: #6b3700;
-  --accent-3: #d98532;
-  --line-strong: rgb(160 84 0 / 0.5);
-  --pen: #7d4100;
-  --badge: #a85b00;
-  --fill: #a85b00;
-  --fill-strong: #864800;
-  --on-fill: #ffffff;
-  --rib-1: #f7ae62;
-  --rib-2: #7a4100;
-  --deep: #331c00;
-  --void: #f6eee4;
+  --accent: #ad4300;
+  --accent-strong: #8a3500;
+  --accent-rgb: 173 67 0;
+  --accent-2: #7a2f00;
+  --accent-3: #ff9a4d;
+  --line-strong: rgb(173 67 0 / 0.5);
+  --pen: #8a3500;
+  --badge: #d14b00;
+  --fill: #ff7a1a;
+  --fill-strong: #f26800;
+  --on-fill: #1c1c1f;
+  --rib-1: #ffc08a;
+  --rib-2: #d95300;
+  --deep: #381700;
+  --void: #fbeee4;
 }
 
 :is([data-domain="files"], body:has(main[data-domain="files"])) {
-  --accent: #75547f;
-  --accent-strong: #5b4064;
-  --accent-rgb: 117 84 127;
-  --accent-2: #4c3555;
-  --accent-3: #a685b2;
-  --line-strong: rgb(117 84 127 / 0.5);
-  --pen: #5b4064;
-  --badge: #7a5a86;
-  --fill: #7a5a86;
-  --fill-strong: #5f4469;
+  --accent: #8222d6;
+  --accent-strong: #6818b0;
+  --accent-rgb: 130 34 214;
+  --accent-2: #56129a;
+  --accent-3: #b67af2;
+  --line-strong: rgb(130 34 214 / 0.5);
+  --pen: #6818b0;
+  --badge: #8a2be2;
+  --fill: #8a2be2;
+  --fill-strong: #7420c4;
   --on-fill: #ffffff;
-  --rib-1: #cbb0d6;
-  --rib-2: #553c5f;
-  --deep: #26182c;
-  --void: #f0ecf3;
+  --rib-1: #cf9dfb;
+  --rib-2: #5c14a3;
+  --deep: #270a45;
+  --void: #f3ebfa;
 }
 
-/* Yellow carries dark text, and is too light to be text itself. */
+/* Yellow, like orange, carries dark text and is too light to be text itself. */
 :is([data-domain="social"], body:has(main[data-domain="social"])) {
   --accent: #7d5000;
   --accent-strong: #5f3d00;
@@ -154,19 +154,19 @@
 }
 
 .dark :is([data-domain="audio"], body:has(main[data-domain="audio"])) {
-  --accent: #f2a654;
-  --accent-strong: #f7c080;
-  --accent-rgb: 242 166 84;
-  --accent-2: #fbd3a4;
-  --badge: #b96600;
+  --accent: #ff9a4d;
+  --accent-strong: #ffb880;
+  --accent-rgb: 255 154 77;
+  --accent-2: #ffcfa8;
+  --badge: #d95300;
 }
 
 .dark :is([data-domain="files"], body:has(main[data-domain="files"])) {
-  --accent: #cdaada;
-  --accent-strong: #dcc2e6;
-  --accent-rgb: 205 170 218;
-  --accent-2: #e6d3ee;
-  --badge: #8a6797;
+  --accent: #c99bff;
+  --accent-strong: #dabaff;
+  --accent-rgb: 201 155 255;
+  --accent-2: #e6d2ff;
+  --badge: #9a45ee;
 }
 
 .dark :is([data-domain="social"], body:has(main[data-domain="social"])) {

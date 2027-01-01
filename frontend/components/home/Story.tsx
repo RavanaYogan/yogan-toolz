@@ -117,7 +117,10 @@ function LinkFinder() {
       <p className="hs-found" role="status">
         {tool && (
           <>
-            That one goes in <Link href={`/${tool.slug}`}>{tool.title}</Link>
+            That one goes in
+            <Link href={`/${tool.slug}`} className="hs-btn hs-light">
+              {tool.title}
+            </Link>
           </>
         )}
         {found !== undefined && !tool && "That link is not one we can save. Try a Reel, a post, a pin or a Threads video."}
@@ -230,7 +233,7 @@ export default function Story() {
             <h2>{title}</h2>
             <p>{text}</p>
             {link && (
-              <Link href={link.href} className="hs-more">
+              <Link href={link.href} className="hs-btn">
                 {link.label}
               </Link>
             )}

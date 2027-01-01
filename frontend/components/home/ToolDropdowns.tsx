@@ -4,16 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { DOMAIN_META, LIVE_DOMAINS, PUBLIC_TOOLS, toolsInDomain } from "@/lib/tools";
-import type { Domain, Tool } from "@/lib/tools";
-
-const COLOURS: Record<Domain, string> = {
-  pdf: "#c62828",
-  image: "#0b7350",
-  video: "#2444c0",
-  audio: "#a85b00",
-  files: "#7a5a86",
-  social: "#f0ac00",
-};
+import type { Tool } from "@/lib/tools";
 
 const AVAILABLE = PUBLIC_TOOLS.filter((tool) => tool.available);
 
@@ -67,7 +58,7 @@ export default function ToolDropdowns() {
             const tools = toolsInDomain(domain).filter((tool) => tool.available);
             const { label, title, href } = DOMAIN_META[domain];
             return (
-              <details key={domain} className="fold" name="hs-tools" style={{ "--c": COLOURS[domain] } as React.CSSProperties}>
+              <details key={domain} className="fold" name="hs-tools" data-domain={domain}>
                 <summary>
                   {label}
                   <span>
@@ -75,7 +66,7 @@ export default function ToolDropdowns() {
                   </span>
                 </summary>
                 <ToolLinks tools={tools} />
-                <Link href={href} className="hs-hub">
+                <Link href={href} className="domain-pill hs-hub">
                   Open the {title} page
                 </Link>
               </details>

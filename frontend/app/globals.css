@@ -133,6 +133,16 @@ body {
   color: var(--ink);
 }
 
+/* The page scrolls without showing a bar. Boxes that scroll inside a page keep theirs, so it stays clear that there is more. */
+html,
+.no-bar {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+
 ::-webkit-scrollbar {
   width: 11px;
   height: 11px;

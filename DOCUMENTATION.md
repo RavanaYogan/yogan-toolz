@@ -853,10 +853,12 @@ On the homepage the 3D models lean with the mouse and move with the scroll, but 
 
 | Component | Lines | Responsibility |
 |---|---|---|
-| `SingleFileTool` | 213 | the workhorse. Upload -> validate -> render controls -> run -> completed state. Most tool pages are a thin call to it |
+| `SingleFileTool` | 261 | the workhorse. Upload -> validate -> render controls -> run -> completed state. Most tool pages are a thin call to it |
 | `ToolShell` | 44 | page frame: coloured top with links back, title, description and drawing |
 | `UploadZone` | 112 | drag-and-drop plus file picker, with the accept list and hint text |
-| `CompletedState` | 172 | download button (`DownloadButton`), inline preview for image/GIF results, the `details` table, Process another |
+| `CompletedState` | 152 | download button (`DownloadButton`), inline preview for image/GIF results, the `details` table, Process another. Scrolls itself into view after a long form |
+| `ErrorNote` | 21 | what went wrong, above the form of every tool. Scrolls itself into view (`lib/useBringIntoView.ts`, shared with `CompletedState`) |
+| `HomeLink` | 24 | the site name in the header and footer: opens the homepage, or goes to its top when already there |
 | `ToolGrid` | 194 | the hub grids, grouped by category, with tinted tiles |
 | `Header` / `SiteFooter` | 174 / 91 | the floating bar with all tools, and the footer |
 | `HubPage` / `Mast` / `Questions` | 32 / 44 / 35 | a hub page, the coloured top, the fold-out questions |

@@ -31,7 +31,7 @@ export function makePdf({ fonts }) {
     x = c.getContext("2d"),
     front = tex(c);
   const rows = [
-    ["Customer", "Asha Raman", 1],
+    ["Customer", "Amirtha Yogan", 1],
     ["Phone", "555 0142", 1],
     ["Bird", "Scarlet macaw"],
     ["Address", "14 Sample Street", 1],

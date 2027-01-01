@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, LayoutGrid } from "lucide-react";
 
 import AccountMenu from "@/components/AccountMenu";
+import HomeLink from "@/components/HomeLink";
 import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { HOSTED, SITE_NAME } from "@/lib/site";
@@ -90,14 +91,13 @@ export default function Header() {
           scrolled ? "h-12 sm:h-13" : "h-13 sm:h-15"
         }`}
       >
-        <Link
-          href="/"
+        <HomeLink
           onClick={() => setOpen(false)}
           aria-label={`${SITE_NAME} home`}
           className="mr-1 flex shrink-0 items-center rounded-full sm:mr-3"
         >
           <Wordmark size="header" />
-        </Link>
+        </HomeLink>
 
         <button
           type="button"
@@ -128,7 +128,7 @@ export default function Header() {
         <div className="absolute inset-x-2 top-full mx-auto mt-2 max-w-7xl sm:inset-x-5">
           {/* The outline is drawn on the panel, so the list scrolls inside it rather than with it. */}
           <div className="panel-solid rise overflow-hidden">
-            <div className="max-h-[calc(100dvh-6rem)] overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-6">
+            <div className="no-bar max-h-[calc(100dvh-6rem)] overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-6">
               <nav aria-label="Kinds of tools" className="mb-6 flex flex-wrap gap-2">
                 {LIVE_DOMAINS.map((domain) => {
                   const { href, title } = DOMAIN_META[domain];
