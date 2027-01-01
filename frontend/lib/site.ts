@@ -7,6 +7,15 @@
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 export const SITE_NAME = "YOGAN-Toolz";
 
+/** Who made the site. The @id is the person's entry on the portfolio, so search engines see one and the same person. */
+export const AUTHOR = {
+  name: "Malan Amirtha Yogan",
+  alias: "Ravana Yogan",
+  url: "https://ravanayogan.github.io/",
+  id: "https://ravanayogan.github.io/#person",
+  github: "https://github.com/RavanaYogan",
+};
+
 export const HOSTED = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 );

@@ -8,7 +8,7 @@ import SiteFooter from "@/components/SiteFooter";
 import StrayDropGuard from "@/components/StrayDropGuard";
 import { AuthProvider } from "@/lib/auth";
 import { brandFont } from "@/lib/brand-font";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { AUTHOR, SITE_NAME, SITE_URL } from "@/lib/site";
 import { siteFont } from "@/lib/site-font";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import { PUBLIC_TOOLS } from "@/lib/tools";
@@ -46,8 +46,8 @@ export const metadata: Metadata = {
     "jpg to pdf",
     "free pdf editor online",
   ],
-  authors: [{ name: "Ravana Yogan", url: "https://github.com/RavanaYogan" }],
-  creator: "Ravana Yogan",
+  authors: [{ name: `${AUTHOR.name} (${AUTHOR.alias})`, url: AUTHOR.url }],
+  creator: AUTHOR.name,
   openGraph: {
     type: "website",
     siteName: SITE_NAME,

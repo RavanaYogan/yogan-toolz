@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import BrandMark from "@/components/BrandMark";
 import HomeLink from "@/components/HomeLink";
-import { HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
+import { AUTHOR, HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
 import { DOMAIN_META, LIVE_DOMAINS, PUBLIC_TOOLS } from "@/lib/tools";
 import type { Domain } from "@/lib/tools";
 
@@ -82,7 +82,10 @@ export default function SiteFooter() {
       <div className="foot-line">
         <div className="wrap foot-base">
           <p>
-            {SITE_NAME} (Yogan Tools), made by <a href="https://github.com/RavanaYogan">Ravana Yogan</a>
+            {SITE_NAME} (Yogan Tools), made by{" "}
+            <a href={AUTHOR.url} rel="author">
+              {AUTHOR.name} ({AUTHOR.alias})
+            </a>
           </p>
           <p>{HOSTED ? "No ads, no tracking." : "No accounts, no telemetry."} MIT License.</p>
         </div>
