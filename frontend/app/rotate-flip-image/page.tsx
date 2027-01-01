@@ -74,7 +74,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="APPLY"
+        label="Apply"
         busy={busy}
         disabled={nothingToDo}
         onClick={() => run({ angle: Number(angle), flip })}

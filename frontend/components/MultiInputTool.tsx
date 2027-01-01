@@ -59,7 +59,7 @@ export default function MultiInputTool({
       {error && (
         <div
           role="alert"
-          className="mb-6 flex items-start gap-3 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
+          className="mb-6 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
         >
           <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
           {error}
@@ -68,7 +68,7 @@ export default function MultiInputTool({
       {result ? (
         <CompletedState result={result} onReset={reset} />
       ) : (
-        <div className="rise">{children({ busy, run, setError })}</div>
+        <div className="work rise">{children({ busy, run, setError })}</div>
       )}
     </ToolShell>
   );

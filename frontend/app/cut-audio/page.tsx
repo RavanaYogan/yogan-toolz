@@ -36,7 +36,7 @@ function Controls({
       />
       <AudioFormatField value={format} onChange={setFormat} />
       <SubmitButton
-        label="CUT AUDIO"
+        label="Cut audio"
         busy={busy}
         onClick={() => run({ start, duration: clip, format })}
       />

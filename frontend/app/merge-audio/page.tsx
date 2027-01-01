@@ -48,7 +48,7 @@ export default function MergeAudioPage() {
                 allowSame={false}
               />
               <SubmitButton
-                label="MERGE AUDIO"
+                label="Merge audio"
                 busy={busy}
                 disabled={files.length < MIN_FILES}
                 onClick={() => run({ file_ids: files.map((file) => file.file_id), format })}

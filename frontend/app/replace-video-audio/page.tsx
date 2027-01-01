@@ -57,7 +57,7 @@ export default function ReplaceVideoAudioPage() {
             </Field>
           )}
           <SubmitButton
-            label="REPLACE AUDIO"
+            label="Replace audio"
             busy={busy}
             disabled={video.length === 0 || audio.length === 0}
             onClick={() => run({ video_id: video[0].file_id, audio_id: audio[0].file_id, audio_start: audioStart })}

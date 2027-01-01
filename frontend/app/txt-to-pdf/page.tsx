@@ -71,7 +71,7 @@ export default function TxtToPdfPage() {
           </p>
 
           <SubmitButton
-            label="CONVERT TO PDF"
+            label="Convert to PDF"
             busy={busy}
             onClick={() =>
               run({ page_size: pageSize, font, font_size: Number(fontSize) })

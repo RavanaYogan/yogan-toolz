@@ -64,7 +64,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="CONVERT IMAGE"
+        label="Convert image"
         busy={busy}
         onClick={() => run({ image_format: format, quality })}
       />

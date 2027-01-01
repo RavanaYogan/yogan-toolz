@@ -44,7 +44,7 @@ export default function UnlockPdfPage() {
             </p>
 
             <SubmitButton
-              label="UNLOCK PDF"
+              label="Unlock PDF"
               busy={busy}
               disabled={!password}
               onClick={() => run({ password })}

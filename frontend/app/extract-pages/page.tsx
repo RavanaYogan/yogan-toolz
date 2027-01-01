@@ -27,7 +27,7 @@ export default function ExtractPagesPage() {
             />
           </Field>
           <SubmitButton
-            label="EXTRACT PAGES"
+            label="Extract pages"
             busy={busy}
             disabled={!pages.trim()}
             onClick={() => run({ pages })}

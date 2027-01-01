@@ -21,7 +21,7 @@ export default function RepairPdfPage() {
             present. Data that is genuinely missing from the file cannot be
             restored.
           </p>
-          <SubmitButton label="REPAIR PDF" busy={busy} onClick={() => run({})} />
+          <SubmitButton label="Repair PDF" busy={busy} onClick={() => run({})} />
         </>
       )}
     />

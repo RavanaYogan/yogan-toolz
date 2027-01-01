@@ -275,7 +275,7 @@ export default function ImageCropper({
           onClick={() =>
             commit({ x: 0, y: 0, width: sourceWidth, height: sourceHeight })
           }
-          className="text-accent transition-opacity hover:opacity-75"
+          className="shrink-0 whitespace-nowrap text-accent transition-opacity hover:opacity-75"
         >
           Select all
         </button>

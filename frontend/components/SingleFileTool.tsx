@@ -198,7 +198,7 @@ export default function SingleFileTool({
       {error && (
         <div
           role="alert"
-          className="mb-6 flex items-start gap-3 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
+          className="mb-6 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
         >
           <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
           {error}
@@ -221,7 +221,7 @@ export default function SingleFileTool({
           onFiles={([picked]) => pick(picked)}
         />
       ) : (
-        <div className="rise">
+        <div className="work rise">
           <div className="glass mb-7 flex items-center gap-3.5 p-4">
             {inputUrl && kind === "image" ? (
               /* eslint-disable-next-line @next/next/no-img-element -- a local

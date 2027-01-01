@@ -166,7 +166,7 @@ const HOW_TO: Record<string, string> = {
   "csv-to-pdf": "convert CSV to PDF",
   "zip-to-pdf": "convert a ZIP to PDF",
   "pdf-to-ppt": "convert PDF to PPT",
-  "pdf-reader": "read a PDF online",
+  "pdf-reader": "read a PDF",
   "sign-pdf": "sign a PDF",
   "pdf-form-filler": "fill in a PDF form",
   "redact-pdf": "redact a PDF",

@@ -1,14 +1,13 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
 import AuthGate from "@/components/AuthGate";
-import { TOOLS } from "@/lib/tools";
+import Mast from "@/components/Mast";
+import { DOMAIN_META, TOOLS } from "@/lib/tools";
 
 type Props = {
   title: string;
   description: string;
-  /** Tool slug, used to pick the icon and hue. Falls back to a neutral pane. */
+  /** Tool slug, used to pick the drawing and the colour of its kind of file. */
   slug?: string;
   /** False for tools that work in the browser alone, like PDF Reader: no sign-in needed. */
   requiresSignIn?: boolean;
@@ -26,31 +25,18 @@ export default function ToolShell({
   children,
 }: Props) {
   const tool = slug ? TOOLS.find((entry) => entry.slug === slug) : undefined;
-  const Icon = tool?.icon;
+  const hub = tool && DOMAIN_META[tool.domain];
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-6 pb-24 pt-12">
-      <Link
-        href="/"
-        className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground"
+    <main data-domain={tool?.domain ?? "pdf"} className="w-full">
+      <Mast
+        title={title}
+        crumbs={[{ label: "Home", href: "/" }, ...(hub ? [{ label: hub.title, href: hub.href }] : [])]}
+        icon={tool?.icon}
       >
-        <ArrowLeft size={14} aria-hidden />
-        All tools
-      </Link>
-
-      <div className="rise mt-7 flex items-start gap-4">
-        {Icon && tool && (
-          <span className="tile h-16 w-16 shrink-0">
-            <Icon size={54} aria-hidden />
-          </span>
-        )}
-        <div>
-          <h1 className="text-4xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-2 text-muted">{description}</p>
-        </div>
-      </div>
-
-      <div className="mt-10">
+        <p>{description}</p>
+      </Mast>
+      <div className="page-body">
         {requiresSignIn ? <AuthGate adminOnly={adminOnly || tool?.adminOnly}>{children}</AuthGate> : children}
       </div>
     </main>

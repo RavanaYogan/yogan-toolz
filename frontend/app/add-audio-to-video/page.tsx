@@ -65,7 +65,7 @@ export default function AddAudioToVideoPage() {
             </Field>
           )}
           <SubmitButton
-            label="MIX AUDIO IN"
+            label="Mix audio in"
             busy={busy}
             disabled={video.length === 0 || audio.length === 0}
             onClick={() =>

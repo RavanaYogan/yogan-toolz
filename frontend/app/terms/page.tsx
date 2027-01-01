@@ -7,7 +7,7 @@ import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 export const metadata = pageMetadata({
   title: "Terms of Service",
   description:
-    `The rules for using ${SITE_NAME}.`,
+    `The rules for using ${SITE_NAME}: what you may process, what is not allowed and what the free service does not promise.`,
   path: "/terms",
 });
 

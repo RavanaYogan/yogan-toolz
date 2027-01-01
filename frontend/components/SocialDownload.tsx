@@ -315,13 +315,13 @@ export default function SocialDownload({ slug, title, description, platform, pla
       {error && (
         <p
           role="alert"
-          className="mb-6 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
+          className="mb-6 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
         >
           {error}
         </p>
       )}
 
-      <div className="rise">
+      <div className="work rise">
         <form
           className="mb-6"
           onSubmit={(event) => {
@@ -346,7 +346,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
               onClear={() => change("")}
             />
           </div>
-          <p className="mt-2 text-xs text-faint">
+          <p className="mt-3 text-[13px] leading-relaxed text-muted">
             {isStory
               ? "Stories and Highlights this server's Instagram account can see. Videos only, photo stories are skipped."
               : `Public ${platform} ${thing}s only.${isThreads ? " Videos only, photos are skipped." : ""}`}{" "}
@@ -391,7 +391,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
               <dl className="mb-4 flex gap-3 text-center">
                 {facts.map(({ label, value }) => (
                   <div key={label} className="glass flex-1 px-4 py-3">
-                    <dt className="text-xs text-faint">{label}</dt>
+                    <dt className="text-[13px] text-muted">{label}</dt>
                     <dd className="mt-0.5 font-semibold">{value}</dd>
                   </div>
                 ))}
@@ -436,16 +436,16 @@ export default function SocialDownload({ slug, title, description, platform, pla
             <SubmitButton
               label={
                 saved
-                  ? "SAVE AGAIN"
+                  ? "Save again"
                   : isMp3
-                    ? "DOWNLOAD MP3"
+                    ? "Download MP3"
                     : quality
-                      ? `DOWNLOAD ${quality.label.toUpperCase()}`
+                      ? `Download ${quality.label}`
                       : isPost && !isThreads
-                        ? `DOWNLOAD ${thing.toUpperCase()}`
+                        ? `Download ${thing}`
                         : isPhoto
-                          ? "DOWNLOAD PHOTO"
-                          : "DOWNLOAD VIDEO"
+                          ? "Download photo"
+                          : "Download video"
               }
               busy={busy}
               disabled={!ready}

@@ -37,7 +37,7 @@ function Controls({
       </Field>
 
       <SubmitButton
-        label="EXTRACT AUDIO"
+        label="Extract audio"
         busy={busy}
         onClick={() => run({ format })}
       />

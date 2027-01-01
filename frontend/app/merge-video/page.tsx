@@ -220,7 +220,7 @@ export default function MergeVideoPage() {
       {error && (
         <p
           role="alert"
-          className="mb-6 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
+          className="mb-6 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
         >
           {error}
         </p>
@@ -229,7 +229,7 @@ export default function MergeVideoPage() {
       {result ? (
         <CompletedState result={result} onReset={reset} />
       ) : (
-        <div>
+        <div className="work">
           <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {slots.map((slot, index) => (
               <li
@@ -377,9 +377,9 @@ export default function MergeVideoPage() {
             type="button"
             onClick={handleMerge}
             disabled={busy || uploading || filled.length < MIN_FILES}
-            className="mt-8 w-full rounded-lg bg-accent px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-8 w-full btn-liquid px-8 py-4 text-lg font-semibold"
           >
-            {busy ? "Merging…" : uploading ? "Uploading…" : "MERGE VIDEO"}
+            {busy ? "Merging…" : uploading ? "Uploading…" : "Merge video"}
           </button>
           {!uploading && filled.length < MIN_FILES && (
             <p className="mt-3 text-center text-sm text-muted">

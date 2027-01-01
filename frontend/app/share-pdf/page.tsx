@@ -84,7 +84,7 @@ function ShareControls({ file }: { file: UploadedFile }) {
             Only share it with people you trust to see this document.
           </p>
           <SubmitButton
-            label="CREATE LINK"
+            label="Create link"
             busy={busy}
             onClick={() =>
               void act(async () => {

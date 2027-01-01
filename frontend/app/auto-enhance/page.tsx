@@ -39,7 +39,7 @@ function Controls({
       </p>
 
       <SubmitButton
-        label="ENHANCE IMAGE"
+        label="Enhance image"
         busy={busy}
         onClick={() => run({ strength })}
       />

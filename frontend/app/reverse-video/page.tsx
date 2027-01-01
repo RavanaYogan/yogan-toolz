@@ -35,7 +35,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="REVERSE VIDEO"
+        label="Reverse video"
         busy={busy}
         disabled={tooLong}
         onClick={() => run({})}

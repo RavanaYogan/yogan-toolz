@@ -1,19 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Caveat, Geist, Geist_Mono } from "next/font/google";
+import { Caveat, Geist_Mono } from "next/font/google";
 import "./globals.css";
-
-import Link from "next/link";
+import "./theme.css";
 
 import Header from "@/components/Header";
+import SiteFooter from "@/components/SiteFooter";
+import StrayDropGuard from "@/components/StrayDropGuard";
 import { AuthProvider } from "@/lib/auth";
-import { DOWNLOADS_ENABLED, HOSTED, RETENTION_MINUTES, SITE_NAME, SITE_URL } from "@/lib/site";
+import { brandFont } from "@/lib/brand-font";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { siteFont } from "@/lib/site-font";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import { PUBLIC_TOOLS } from "@/lib/tools";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -26,7 +24,7 @@ const caveat = Caveat({
   weight: ["600", "700"],
 });
 
-const DEFAULT_TITLE = "Free PDF Tools Online: Compress, Merge, Edit and Convert PDF";
+const DEFAULT_TITLE = "Free PDF Tools Online: Compress, Merge, Edit";
 const DEFAULT_DESCRIPTION =
   `${PUBLIC_TOOLS.length} free online tools to compress, merge, split, edit, convert, protect and unlock PDFs, plus image, video and audio tools. No watermark, no ads, private by design.`;
 
@@ -89,7 +87,7 @@ export default function RootLayout({
       // Next needs this marker to suppress smooth scrolling during route
       // transitions; without it every navigation animates the scroll reset.
       data-scroll-behavior="smooth"
-      className={`${geistSans.variable} ${geistMono.variable} ${caveat.variable} h-full antialiased`}
+      className={`${siteFont.variable} ${brandFont.variable} ${geistMono.variable} ${caveat.variable} h-full antialiased`}
       // The boot script sets the theme class before React hydrates.
       suppressHydrationWarning
     >
@@ -110,44 +108,10 @@ export default function RootLayout({
         </svg>
         <AuthProvider>
           <Header />
+          <StrayDropGuard />
           {children}
         </AuthProvider>
-        <footer className="mx-auto mt-auto w-full max-w-7xl px-6 pb-10 pt-20 text-center text-xs text-faint">
-          {HOSTED ? (
-            <p>
-              Free forever. Files are private to your account and deleted after{" "}
-              {RETENTION_MINUTES} minutes. No ads, no tracking.
-            </p>
-          ) : (
-            <p>
-              Your files never leave this machine. No accounts, no telemetry. Only
-              the tools that take a link reach the internet.
-            </p>
-          )}
-          <nav className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2">
-            <Link href="/pdf" className="hover:text-foreground">PDF tools</Link>
-            <Link href="/images" className="hover:text-foreground">Image tools</Link>
-            <Link href="/videos" className="hover:text-foreground">Video tools</Link>
-            <Link href="/audio" className="hover:text-foreground">Audio tools</Link>
-            {DOWNLOADS_ENABLED && <Link href="/social" className="hover:text-foreground">Social tools</Link>}
-            {HOSTED && <Link href="/privacy" className="hover:text-foreground">Privacy</Link>}
-            {HOSTED && <Link href="/terms" className="hover:text-foreground">Terms</Link>}
-            <a href="https://github.com/RavanaYogan/yogan-toolz" className="hover:text-foreground">
-              Open source on GitHub
-            </a>
-          </nav>
-          <p className="mt-3">
-            Built on{" "}
-            <a href="https://github.com/RavanaYogan/yogan-toolz" className="font-medium text-accent hover:underline">
-              YOGAN-Toolz
-            </a>{" "}
-            (Yogan Tools) by{" "}
-            <a href="https://github.com/RavanaYogan" className="hover:text-foreground hover:underline">
-              Ravana Yogan
-            </a>
-            .
-          </p>
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );

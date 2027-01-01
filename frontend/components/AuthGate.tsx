@@ -29,12 +29,12 @@ export default function AuthGate({ children, adminOnly = false }: { children: Re
 
   const next = encodeURIComponent(pathname);
   return (
-    <div className="glass p-10 text-center">
+    <div className="glass px-6 py-10 text-center sm:p-12">
       <span className="tile mx-auto flex h-16 w-16" aria-hidden>
         <SignInDoodle size={48} aria-hidden />
       </span>
       <h2 className="mt-6 text-2xl font-semibold tracking-tight">Sign in to use this tool</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm text-muted">
+      <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-muted">
         {INVITE_ONLY ? "Invite-only for now, free for invited users." : "Free, with Google, GitHub or email."}{" "}
         Your files are private to your account and deleted automatically after{" "}
         {RETENTION_MINUTES} minutes.

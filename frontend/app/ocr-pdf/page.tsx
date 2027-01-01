@@ -43,7 +43,7 @@ export default function OcrPdfPage() {
             Handwriting and other scripts will not come out well.
           </p>
           <SubmitButton
-            label="OCR PDF"
+            label="Make it searchable"
             busy={busy}
             onClick={() => run({ skip_text_pages: skipTextPages })}
           />

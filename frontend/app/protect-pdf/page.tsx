@@ -59,7 +59,7 @@ export default function ProtectPdfPage() {
           </p>
 
           <SubmitButton
-            label="PROTECT PDF"
+            label="Protect PDF"
             busy={busy}
             disabled={!ready}
             onClick={() => run({ password })}
