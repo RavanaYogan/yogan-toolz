@@ -25,7 +25,8 @@ than send documents to a third party.
 
 Seven tools reach the internet by definition. **YouTube download**, **YouTube to
 MP3**, **Pinterest download**, **Instagram Reels download**, **Instagram Post
-download**, **Instagram Story download** and **Threads video download**, grouped in the Social hub, fetch from those platforms. They retrieve and never send - no
+download**, **Instagram Story download** and **Threads video download**, fetch from those platforms.
+YouTube to MP3 is in the Audio hub, the others in the Social hub. They retrieve and never send - no
 document, no filename, no identifier of yours - and they are the only outbound
 paths in the application. One flag (`YOGAN_ENABLE_DOWNLOADS` /
 `NEXT_PUBLIC_ENABLE_DOWNLOADS`) switches all seven off; the old
@@ -41,12 +42,12 @@ PDF" processor.
 
 | | |
 |---|---|
-| Tools | 67 - 23 PDF, 11 image, 10 video, 9 audio, 7 file, 7 social |
+| Tools | 67 - 23 PDF, 11 image, 10 video, 10 audio, 7 file, 6 social |
 | Backend | Python 3.12, FastAPI, ~6,400 lines in `backend/src` |
 | Tests | 882 collected |
 | Frontend | Next.js 16, React 19, ~3,600 lines, 44 static routes |
 | External services | none |
-| Outbound network calls | the seven social downloaders, behind one flag |
+| Outbound network calls | the seven link downloaders, behind one flag |
 | Persistent storage | none — files expire on a TTL |
 
 ---
@@ -193,7 +194,8 @@ backend/src/app/
                        (source, SHA-256) and its Apache-2.0 LICENSE
 
 frontend/
-  app/page.tsx              landing: choose a hub
+  app/page.tsx              landing: the scroll story, file finder, tools, FAQ
+  components/home/          that page's parts; scene/ is its three.js 3D story
   app/pdf|images|videos|audio|files|social/
                             one hub per domain
   app/<slug>/page.tsx       one page per tool, 63 of them
@@ -810,9 +812,9 @@ Six hubs, chosen by **what you bring**, not what you get back:
 | `/pdf` | 14 PDF tools |
 | `/images` | 13 image tools |
 | `/videos` | 10 video tools |
-| `/audio` | 9 audio tools |
+| `/audio` | 10 audio tools, YouTube to MP3 among them |
 | `/files` | 2 file tools |
-| `/social` | 7 social downloaders: YouTube, YouTube to MP3, Pinterest, Instagram Reels, Instagram Post, Instagram Story, Threads |
+| `/social` | 6 social downloaders: YouTube, Pinterest, Instagram Reels, Instagram Post, Instagram Story, Threads |
 | `/<slug>` | one page per tool |
 
 All of this is driven by a single registry,

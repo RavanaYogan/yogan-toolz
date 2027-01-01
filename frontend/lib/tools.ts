@@ -55,7 +55,9 @@ export const DOMAIN_META: Record<
     href: "/audio",
     label: "Audio",
     title: "Audio tools",
-    blurb: "Cut, join, fade, speed up and level any recording, or set it to pictures and video.",
+    blurb: DOWNLOADS_ENABLED
+      ? "Cut, join, fade, speed up and level any recording, set it to pictures and video, or save a YouTube video as MP3."
+      : "Cut, join, fade, speed up and level any recording, or set it to pictures and video.",
   },
   files: {
     href: "/files",
@@ -68,7 +70,7 @@ export const DOMAIN_META: Record<
     href: "/social",
     label: "Social",
     title: "Social tools",
-    blurb: "Save YouTube videos as MP3, and Pinterest pins, Instagram Reels and posts, and Threads videos.",
+    blurb: "Save Threads videos, Pinterest pins, and Instagram Reels and posts.",
   },
 };
 
@@ -533,17 +535,6 @@ const ALL_TOOLS: Tool[] = [
     adminOnly: true,
   },
   {
-    slug: "youtube-mp3",
-    title: "YouTube to MP3",
-    description: "Paste a YouTube link and save its sound as an MP3, from 128 to 320 kbps.",
-    category: "Social",
-    domain: "social",
-    alsoIn: ["audio"],
-    icon: DOODLES["youtube-mp3"],
-    available: true,
-    isNew: true,
-  },
-  {
     slug: "pinterest-download",
     title: "Pinterest download",
     description:
@@ -702,6 +693,16 @@ const ALL_TOOLS: Tool[] = [
   },
 
   // --- Audio ---
+  {
+    slug: "youtube-mp3",
+    title: "YouTube to MP3",
+    description: "Paste a YouTube link and save its sound as an MP3, from 128 to 320 kbps.",
+    category: "Audio",
+    domain: "audio",
+    icon: DOODLES["youtube-mp3"],
+    available: true,
+    isNew: true,
+  },
   {
     slug: "cut-audio",
     title: "Cut audio",

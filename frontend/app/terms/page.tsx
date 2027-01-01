@@ -33,6 +33,22 @@ export default function TermsPage() {
         image and video toolkit by <a href="https://github.com/RavanaYogan">Ravana Yogan</a>,
         released under the MIT License.
       </p>
+      <p>
+        The 3D models on the homepage are used under{" "}
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, with changes:{" "}
+        <a href="https://sketchfab.com/3d-models/scarlet-macaw-in-flight-rigged-bird-ef6095c4e529416a996d3985fb212499">
+          Scarlet Macaw in Flight
+        </a>{" "}
+        by Pigcraft,{" "}
+        <a href="https://sketchfab.com/3d-models/3-color-ballpoint-pen-8760a14500c7487d82790f18fe5c5540">
+          3-Color Ballpoint Pen
+        </a>{" "}
+        by marchal0298 and{" "}
+        <a href="https://sketchfab.com/3d-models/realistic-magnifying-glass-c601cb15bf794fcc920ddd3b24342dfb">
+          Realistic Magnifying Glass
+        </a>{" "}
+        by rikugo.studio.
+      </p>
 
       <h2>Your account</h2>
       <ul>
