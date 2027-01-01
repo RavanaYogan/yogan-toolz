@@ -6,7 +6,7 @@ import Story from "@/components/home/Story";
 import ToolDropdowns from "@/components/home/ToolDropdowns";
 import { ACCOUNT_NOTE } from "@/lib/homeModes";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
-import { HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
+import { AUTHOR, HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
 import { PUBLIC_TOOLS } from "@/lib/tools";
 
 /** The layout has the title and the description. The address is set here, so no other page claims to be the homepage. */
@@ -70,7 +70,14 @@ export default function Home() {
       isAccessibleForFree: true,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       featureList: available.map((tool) => tool.title),
-      author: { "@type": "Person", name: "Ravana Yogan", url: "https://github.com/RavanaYogan" },
+      author: {
+        "@type": "Person",
+        "@id": AUTHOR.id,
+        name: AUTHOR.name,
+        alternateName: AUTHOR.alias,
+        url: AUTHOR.url,
+        sameAs: [AUTHOR.github],
+      },
     },
     {
       "@context": "https://schema.org",
