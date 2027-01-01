@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import Questions from "@/components/Questions";
+import McpSection from "@/components/home/McpSection";
 import Story from "@/components/home/Story";
 import ToolDropdowns from "@/components/home/ToolDropdowns";
 import { ACCOUNT_NOTE } from "@/lib/homeModes";
@@ -88,6 +89,7 @@ export default function Home() {
 
       <Story />
       <ToolDropdowns />
+      <McpSection />
       <Questions
         title="Before you ask"
         lead="What it costs, where your files go, and what it runs on."

@@ -858,6 +858,7 @@ On the homepage the 3D models lean with the mouse and move with the scroll, but 
 | `UploadZone` | 112 | drag-and-drop plus file picker, with the accept list and hint text |
 | `CompletedState` | 152 | download button (`DownloadButton`), inline preview for image/GIF results, the `details` table, Process another. Scrolls itself into view after a long form |
 | `ErrorNote` | 21 | what went wrong, above the form of every tool. Scrolls itself into view (`lib/useBringIntoView.ts`, shared with `CompletedState`) |
+| `home/McpSection` | 297 | the MCP server on an iPad: the set-up written line by line with Copy buttons, and an example in an AI app. Upright with two tabs on phones. Change the commands here when the yogan-toolz-mcp README changes |
 | `HomeLink` | 24 | the site name in the header and footer: opens the homepage, or goes to its top when already there |
 | `ToolGrid` | 194 | the hub grids, grouped by category, with tinted tiles |
 | `Header` / `SiteFooter` | 174 / 91 | the floating bar with all tools, and the footer |
