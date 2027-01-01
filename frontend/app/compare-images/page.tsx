@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 
 import CompletedState from "@/components/CompletedState";
+import ErrorNote from "@/components/ErrorNote";
 import ToolShell from "@/components/ToolShell";
 import UploadZone from "@/components/UploadZone";
 import { Field, SubmitButton, TextInput } from "@/components/ui";
@@ -142,14 +143,7 @@ export default function CompareImagesPage() {
       slug="compare-images"
       description="Put two images side by side, with your own small label on each."
     >
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote message={error} />}
 
       {result ? (
         <CompletedState result={result} onReset={reset} />

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
+import ErrorNote from "@/components/ErrorNote";
 import ToolShell from "@/components/ToolShell";
 import UploadStatus from "@/components/UploadStatus";
 import UploadZone from "@/components/UploadZone";
@@ -66,14 +67,7 @@ export default function MergePdfPage() {
       slug="merge-pdf"
       description="Combine multiple PDFs into one document, in the order you choose."
     >
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote message={error} />}
 
       {result ? (
         <CompletedState result={result} onReset={reset} />

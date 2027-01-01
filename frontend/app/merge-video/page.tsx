@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Film, Plus, X } from "lucide-react";
 
 import CompletedState from "@/components/CompletedState";
+import ErrorNote from "@/components/ErrorNote";
 import { formatSeconds } from "@/components/SingleFileTool";
 import ToolShell from "@/components/ToolShell";
 import UploadStatus from "@/components/UploadStatus";
@@ -217,14 +218,7 @@ export default function MergeVideoPage() {
       slug="merge-video"
       description="Join clips into one video, in the order you choose, at the quality you uploaded."
     >
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote message={error} />}
 
       {result ? (
         <CompletedState result={result} onReset={reset} />

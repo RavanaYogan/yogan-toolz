@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle } from "lucide-react";
 import type { ReactNode } from "react";
 
 import CompletedState from "@/components/CompletedState";
+import ErrorNote from "@/components/ErrorNote";
 import ToolShell from "@/components/ToolShell";
 import { ApiError, runTool } from "@/lib/api";
 import type { ProcessResult } from "@/lib/api";
@@ -56,15 +56,7 @@ export default function MultiInputTool({
 
   return (
     <ToolShell title={title} description={description} slug={slug}>
-      {error && (
-        <div
-          role="alert"
-          className="mb-6 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
-          {error}
-        </div>
-      )}
+      {error && <ErrorNote message={error} />}
       {result ? (
         <CompletedState result={result} onReset={reset} />
       ) : (

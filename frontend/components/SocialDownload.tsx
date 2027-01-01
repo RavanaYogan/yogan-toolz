@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ClipboardPaste, CloudDownload, X } from "lucide-react";
 import { preconnect } from "react-dom";
 
+import ErrorNote from "@/components/ErrorNote";
 import ToolShell from "@/components/ToolShell";
 import { Field, RadioRow, SubmitButton, TextInput } from "@/components/ui";
 import {
@@ -312,14 +313,7 @@ export default function SocialDownload({ slug, title, description, platform, pla
 
   return (
     <ToolShell title={title} slug={slug} description={description}>
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote message={error} />}
 
       <div className="work rise">
         <form
