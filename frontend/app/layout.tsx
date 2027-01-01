@@ -24,9 +24,9 @@ const caveat = Caveat({
   weight: ["600", "700"],
 });
 
-const DEFAULT_TITLE = "Free PDF Tools Online: Compress, Merge, Edit";
+const DEFAULT_TITLE = "Free Online PDF, Image, Video and Audio Tools";
 const DEFAULT_DESCRIPTION =
-  `${PUBLIC_TOOLS.length} free online tools to compress, merge, split, edit, convert, protect and unlock PDFs, plus image, video and audio tools. No watermark, no ads, private by design.`;
+  `${PUBLIC_TOOLS.length} free online tools to compress, merge, split, edit, convert and unlock PDFs, plus image, video and audio tools. No watermark, no ads, private by design.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -45,12 +45,9 @@ export const metadata: Metadata = {
     "pdf to jpg",
     "jpg to pdf",
     "free pdf editor online",
-    "ilovepdf alternative",
-    "smallpdf alternative",
   ],
   authors: [{ name: "Ravana Yogan", url: "https://github.com/RavanaYogan" }],
   creator: "Ravana Yogan",
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     siteName: SITE_NAME,

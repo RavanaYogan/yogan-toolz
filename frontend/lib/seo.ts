@@ -37,12 +37,12 @@ const SEARCH_TITLES: Record<string, string> = {
   "compare-images": "Compare Two Images Side by Side Online",
   "denoise-image": "Denoise Image Online Free: Remove Photo Noise",
   "youtube-download": "YouTube Video Downloader: Save in 1080p, 720p or 480p",
-  "youtube-mp3": "YouTube to MP3 Converter: Save the Sound at up to 320 kbps",
+  "youtube-mp3": "YouTube to MP3 Converter: Up to 320 kbps",
   "pinterest-download": "Pinterest Downloader: Save Pin Videos and Photos",
   "instagram-reels-download": "Instagram Reels Downloader: Save Reels as MP4",
   "instagram-post-download": "Instagram Photo and Post Downloader: Save Carousels",
   "instagram-story-download": "Instagram Story Downloader: Save Stories and Highlights",
-  "threads-download": "Threads Video Downloader: Save Threads Videos as MP4",
+  "threads-download": "Threads Video Downloader: Save as MP4",
   "video-to-gif": "Video to GIF Converter Online Free",
   "trim-video": "Trim Video Online Free: Cut Video Clips",
   "compress-video": "Compress Video Online Free: Reduce MP4 Size",
@@ -254,11 +254,18 @@ export function toolPageMetadata(slug: string): Metadata {
   return tool && hiddenFromPublic(tool) ? { ...metadata, robots: { index: false, follow: false } } : metadata;
 }
 
-/** Same-category tools, for internal links under each tool. */
+/**
+ * Links under each tool: the rest of its category, then the same kind of file. The list starts
+ * after the tool itself and wraps round, so every tool is linked from several others and not
+ * only the first few of a long category.
+ */
 export function relatedTools(tool: Tool, limit = 6): Tool[] {
-  return PUBLIC_TOOLS.filter((other) => other.category === tool.category && other.slug !== tool.slug)
-    .concat(PUBLIC_TOOLS.filter((other) => other.domain === tool.domain && other.category !== tool.category))
-    .slice(0, limit);
+  const at = PUBLIC_TOOLS.indexOf(tool);
+  const others = [...PUBLIC_TOOLS.slice(at + 1), ...PUBLIC_TOOLS.slice(0, Math.max(at, 0))];
+  return [
+    ...others.filter((other) => other.category === tool.category),
+    ...others.filter((other) => other.domain === tool.domain && other.category !== tool.category),
+  ].slice(0, limit);
 }
 
 /** Script-safe JSON-LD: `<` escaped so content can never close the script tag. */

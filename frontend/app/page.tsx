@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import Questions from "@/components/Questions";
 import Story from "@/components/home/Story";
 import ToolDropdowns from "@/components/home/ToolDropdowns";
@@ -5,6 +7,9 @@ import { ACCOUNT_NOTE } from "@/lib/homeModes";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
 import { PUBLIC_TOOLS } from "@/lib/tools";
+
+/** The layout has the title and the description. The address is set here, so no other page claims to be the homepage. */
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const FAQ = [
   {
@@ -21,10 +26,6 @@ const FAQ = [
     question: "Can I edit a PDF online for free?",
     answer:
       "Yes. You can rotate pages, add page numbers, add a watermark, crop margins, reorder, delete or extract pages, and protect or unlock a PDF, all free.",
-  },
-  {
-    question: `Is ${SITE_NAME} a free alternative to iLovePDF and Smallpdf?`,
-    answer: `Yes. ${SITE_NAME} covers the everyday PDF jobs those services offer (compress, merge, split, convert, protect, unlock) plus image, video and audio tools, without a paid tier.`,
   },
   {
     question: "Are my files safe?",

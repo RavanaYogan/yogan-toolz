@@ -4,7 +4,11 @@ import Link from "next/link";
 import Mast from "@/components/Mast";
 import { DOMAIN_META, LIVE_DOMAINS } from "@/lib/tools";
 
-export const metadata: Metadata = { title: "Page not found", alternates: { canonical: null } };
+export const metadata: Metadata = {
+  title: "Page not found",
+  description: "This page does not exist. Every tool can be reached from the homepage.",
+  robots: { index: false, follow: true },
+};
 
 export default function NotFound() {
   return (

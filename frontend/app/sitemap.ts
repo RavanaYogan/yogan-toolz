@@ -24,7 +24,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...(HOSTED
       ? ["/privacy", "/terms"].map((path) => ({
           url: absoluteUrl(path),
-              changeFrequency: "yearly" as const,
+          changeFrequency: "yearly" as const,
           priority: 0.2,
         }))
       : []),
