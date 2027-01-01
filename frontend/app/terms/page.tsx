@@ -49,6 +49,15 @@ export default function TermsPage() {
         </a>{" "}
         by rikugo.studio.
       </p>
+      <p>
+        The scissors are drawn from{" "}
+        <a href="https://sketchfab.com/3d-models/scissors-kanchi-142cbb93ca744c93b0de7e080e86b8e9">
+          Scissors kanchi
+        </a>{" "}
+        by Rana 3D Lab, under the{" "}
+        <a href="https://sketchfab.com/licenses">Sketchfab Standard licence</a>. That model is not part
+        of the MIT License, and you may not take it from this site to republish or share on its own.
+      </p>
 
       <h2>Your account</h2>
       <ul>

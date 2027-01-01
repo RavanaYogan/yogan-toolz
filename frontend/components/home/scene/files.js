@@ -3,7 +3,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 import { filtered } from "./sky";
-import { S, canvas, card, clamp, dusty, lerp, mat, mesh, poly, rr, tex } from "./kit";
+import { S, canvas, card, clamp, dusty, lerp, mat, mesh, rr, tex } from "./kit";
 
 // ---------- PDF ----------
 export function makePdf({ fonts }) {
@@ -318,7 +318,7 @@ export function makeImages({ shots, macaw }) {
 }
 
 // ---------- Videos ----------
-export function makeVideos({ shots, still }) {
+export function makeVideos({ shots, scissors, still }) {
   const g = new T.Group(),
     FL = 1.28,
     HT = 1.55,
@@ -418,34 +418,12 @@ export function makeVideos({ shots, still }) {
     P.needsUpdate = U.needsUpdate = true;
     m.geometry.computeVertexNormals();
   }
-  const sc = new T.Group(),
-    steel = mat("#d9dbe1", { metalness: 0.9, roughness: 0.22 }),
-    grip = mat("#2444c0", { roughness: 0.35 });
-  const blades = [1, -1].map((k) => {
-    const o = new T.Group(),
-      e = new T.ExtrudeGeometry(
-        poly([
-          [0, -0.09],
-          [1.45, -0.015],
-          [1.5, 0.03],
-          [0, 0.1],
-        ]),
-        { depth: 0.035, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012 },
-      );
-    o.add(mesh(e, steel));
-    const h = mesh(new T.TorusGeometry(0.27, 0.075, 12, 30), grip, [-0.78, -0.17, 0.02]);
-    h.scale.x = 1.25;
-    o.add(h);
-    const s = mesh(new RoundedBoxGeometry(0.62, 0.12, 0.07, 3, 0.03), grip, [-0.22, -0.05, 0.02]);
-    s.rotation.z = 0.2;
-    o.add(s);
-    if (k < 0) o.scale.y = -1;
-    o.position.z = k * 0.03;
-    sc.add(o);
-    return o;
+  const sc = new T.Group();
+  let blades = [];
+  scissors.then((halves) => {
+    blades = halves;
+    for (const half of halves) sc.add(half);
   });
-  sc.add(mesh(new T.CylinderGeometry(0.06, 0.06, 0.12, 16).rotateX(Math.PI / 2), steel));
-  sc.rotation.z = Math.PI / 2;
   g.add(sc);
   let run = 0;
   return {
@@ -473,10 +451,9 @@ export function makeVideos({ shots, still }) {
       const [cx, cy, cz] = wave(LA, tt),
         inn = S(0.62, 0.86, p) * (1 - S(1.15, 1.36, p));
       sc.visible = inn > 0.01;
-      sc.position.set(cx, cy - lerp(5, 1.05, inn), cz + 0.1);
-      const open = lerp(0.42, 0.03, snip) + Math.sin(t * 3) * 0.03 * (1 - snip);
-      blades[0].rotation.z = -open;
-      blades[1].rotation.z = open;
+      sc.position.set(cx, cy - lerp(5, 0.88, inn), cz + 0.1);
+      const open = lerp(0.36, 0, snip) + Math.sin(tt * 3) * 0.03 * (1 - snip);
+      blades.forEach((o, i) => (o.rotation.z = i ? -open : open));
       a.rotation.x = lerp(0, 0.22, ring);
       a.position.y = 0;
       a.scale.setScalar(lerp(1, 1.18, ring));

@@ -40,7 +40,8 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
   scene.add(rim);
 
   // What the files are made from. The pictures arrive with the macaw.
-  const ctx = { shots: null, macaw: null, fonts, still };
+  const scissors = import("./scissors").then(({ makeScissors }) => makeScissors()).catch(() => []);
+  const ctx = { shots: null, macaw: null, scissors, fonts, still };
 
   // ---------- shared props ----------
   const inkMat = new T.MeshStandardMaterial({ color: "#c62828", roughness: 0.3 });
