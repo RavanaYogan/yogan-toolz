@@ -194,7 +194,8 @@ backend/src/app/
                        (source, SHA-256) and its Apache-2.0 LICENSE
 
 frontend/
-  app/page.tsx              landing: choose a hub
+  app/page.tsx              landing: the scroll story, file finder, tools, FAQ
+  components/home/          that page's parts; scene/ is its three.js 3D story
   app/pdf|images|videos|audio|files|social/
                             one hub per domain
   app/<slug>/page.tsx       one page per tool, 63 of them

@@ -145,7 +145,7 @@ export default function RootLayout({
             <a href="https://github.com/RavanaYogan" className="hover:text-foreground hover:underline">
               Ravana Yogan
             </a>
-            , MIT License.
+            .
           </p>
         </footer>
       </body>
