@@ -18,7 +18,7 @@ export default function FlattenPdfPage() {
             Filled-in forms, highlights, comments and stamps become part of the
             page. They print as you see them and can no longer be changed.
           </p>
-          <SubmitButton label="FLATTEN PDF" busy={busy} onClick={() => run({})} />
+          <SubmitButton label="Flatten PDF" busy={busy} onClick={() => run({})} />
         </>
       )}
     />

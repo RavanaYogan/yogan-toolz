@@ -7,7 +7,7 @@ import { CONTACT_EMAIL, SITE_NAME } from "@/lib/site";
 export const metadata = pageMetadata({
   title: "Terms of Service",
   description:
-    `The rules for using ${SITE_NAME}.`,
+    `The rules for using ${SITE_NAME}: what you may process, what is not allowed and what the free service does not promise.`,
   path: "/terms",
 });
 
@@ -48,6 +48,15 @@ export default function TermsPage() {
           Realistic Magnifying Glass
         </a>{" "}
         by rikugo.studio.
+      </p>
+      <p>
+        The scissors are drawn from{" "}
+        <a href="https://sketchfab.com/3d-models/scissors-kanchi-142cbb93ca744c93b0de7e080e86b8e9">
+          Scissors kanchi
+        </a>{" "}
+        by Rana 3D Lab, under the{" "}
+        <a href="https://sketchfab.com/licenses">Sketchfab Standard licence</a>. That model is not part
+        of the MIT License, and you may not take it from this site to republish or share on its own.
       </p>
 
       <h2>Your account</h2>

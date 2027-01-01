@@ -157,18 +157,10 @@ export default function UploadZone({
           handleFiles(event.dataTransfer.files);
         }
       }}
-      className={`glass relative overflow-hidden p-12 text-center transition-colors ${
-        dragging ? "bg-ink/[0.06]" : ""
+      className={`glass drop-zone relative overflow-hidden px-6 py-12 text-center sm:px-12 sm:py-14 ${
+        dragging ? "is-over" : ""
       } ${disabledByPage ? "opacity-60" : ""}`}
     >
-      {/* Only drawn while a file is over the pane: the target is unmistakable. */}
-      <span
-        aria-hidden
-        className={`pointer-events-none absolute inset-3 rounded-[18px] border-2 border-dashed transition-all duration-300 ${
-          dragging ? "border-accent/70 opacity-100" : "border-ink/20 opacity-60"
-        }`}
-      />
-
       <div className="mb-6 flex justify-center">
         <span className="tile h-16 w-16">
           <UploadDoodle size={48} aria-hidden />
@@ -192,7 +184,7 @@ export default function UploadZone({
           or drop or paste (Ctrl+V) {directory ? "a folder" : multiple ? "files" : "a file"} here
         </p>
       )}
-      {hint && <p className="mt-1 text-xs text-faint">{hint}</p>}
+      {hint && <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">{hint}</p>}
 
       <input
         ref={inputRef}

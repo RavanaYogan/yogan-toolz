@@ -55,7 +55,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="DENOISE IMAGE"
+        label="Denoise image"
         busy={busy}
         disabled={tooLarge}
         onClick={() => run({ strength })}

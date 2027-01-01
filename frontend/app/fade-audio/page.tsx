@@ -36,7 +36,7 @@ function Controls({
       </Field>
       <AudioFormatField value={format} onChange={setFormat} />
       <SubmitButton
-        label="APPLY FADES"
+        label="Apply fades"
         busy={busy}
         disabled={fadeIn === 0 && fadeOut === 0}
         onClick={() => run({ fade_in: fadeIn, fade_out: fadeOut, format })}

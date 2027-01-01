@@ -15,7 +15,7 @@ const LARGE_VIDEOS = MAX_VIDEO_MB > MAX_UPLOAD_MB;
 export const metadata = pageMetadata({
   title: "Privacy Policy",
   description:
-    `How ${SITE_NAME} handles your account and the files you process.`,
+    `How ${SITE_NAME} handles your account and the files you process: what is stored, for how long and who can see it.`,
   path: "/privacy",
 });
 

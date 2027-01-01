@@ -82,7 +82,7 @@ function People() {
           <RadioRow name="role" value={role} options={ROLES} onChange={setRole} />
         </Field>
         <SubmitButton
-          label="ADD OR CHANGE"
+          label="Add or change"
           busy={busy === "new"}
           busyLabel="Saving…"
           disabled={!email.trim() || busy !== null}

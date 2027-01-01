@@ -127,7 +127,7 @@ Declared in [frontend/package.json](frontend/package.json), pinned by
 |---|---|---|
 | `next` | 16.2.10 | the app framework, App Router, static export of every tool page |
 | `react`, `react-dom` | 19.2.4 | the UI runtime |
-| `tailwindcss` + `@tailwindcss/postcss` | 4 | the styling engine behind the glass design system |
+| `tailwindcss` + `@tailwindcss/postcss` | 4 | the styling engine behind the design system |
 | `lucide-react` | 1.24 | every tool and UI icon |
 | `pdfjs-dist` | 6.1 | client-side PDF page thumbnails for the page-picker tools |
 | `mediabunny` | 1.66 | trims video, and compresses, converts and crops large ones, in the browser through WebCodecs. MPL-2.0, used unmodified |
@@ -199,7 +199,8 @@ frontend/
   app/pdf|images|videos|audio|files|social/
                             one hub per domain
   app/<slug>/page.tsx       one page per tool, 63 of them
-  app/globals.css           the liquid-glass design system (713 lines)
+  app/globals.css           base styles: panels, buttons, tiles, drop box
+  app/theme.css             colours per kind of file and the shared page parts
   components/               shared UI
   lib/tools.ts              the tool registry that drives all navigation
   lib/api.ts                typed API client
@@ -826,37 +827,46 @@ page header all read from it — adding a tool means adding one entry, and
 
 Eleven categories exist for grouping: Organize PDF, Optimize PDF, Convert to PDF,
 Convert from PDF, Edit PDF, PDF Security, Image, Media, Audio, Files, Social.
-Each has its own glass tint, ink and glow, so a card is identifiable by hue before its title is read.
+Each tool belongs to one kind of file and wears its colour, so a card is identifiable by hue before its title is read.
 
 ### 7.2 Design system
 
-[frontend/app/globals.css](frontend/app/globals.css), 713 lines, a
-"liquid glass" system in light gray and red (light mode) or dark gray and red
-(dark mode):
+Two stylesheets. [globals.css](frontend/app/globals.css) holds the base: paper,
+panels (`.glass`), buttons, tiles and the drop box. [theme.css](frontend/app/theme.css)
+holds the look every page shares with the homepage:
 
-- **Aurora backdrop** — `LiquidBackground` renders the animated field behind everything.
-- **Glass panes** — translucent tint, 22px backdrop blur, hairline stroke, deep drop shadow.
-- **Rim refraction** — pointer-tracked `--mx`/`--my`/`--spec` custom properties drive a specular highlight that follows the cursor across a tile.
-- **Motion** — a `rise` entrance on panes; transitions kept short.
-- **Type** — Geist Sans and Geist Mono via `next/font/google`. This is the only build-time network fetch in the app.
-- **Icons and logo** - tool icons are drawn like dark red pen on white paper,
-  with a white mark on a red ink badge; the logo is a red bull.
+- **One colour per kind of file** - red for PDF, green for images, blue for video,
+  orange for audio, purple for files, yellow for social. A page picks it with
+  `data-domain` on `<main>`. `--fill` is the solid colour of buttons and the top
+  band, `--accent` the same colour made readable as text, `--deep` the footer.
+- **Mast** - the coloured top of each page with two silk ribbons and the page's drawing on paper.
+- **Work sheet** - a tool's form, previews and button stand on one white `.work` panel.
+- **Bands** - steps, questions and related tools under the tool.
+- **Type** - Schibsted Grotesk for everything, Fraunces for the logo name, Geist Mono
+  for numbers, all via `next/font/google`. This is the only build-time network fetch in the app.
+- **Icons and logo** - tool icons are drawn like pen on paper, with a white mark on
+  an ink badge; the logo is a red bull.
+
+On the homepage the 3D models lean with the mouse and move with the scroll, but never turn round.
 
 ### 7.3 Shared components
 
 | Component | Lines | Responsibility |
 |---|---|---|
-| `SingleFileTool` | 213 | the workhorse. Upload -> validate -> render controls -> run -> completed state. Most tool pages are a thin call to it |
-| `ToolShell` | 44 | page frame: back link, tool icon in its category hue, title, description |
+| `SingleFileTool` | 261 | the workhorse. Upload -> validate -> render controls -> run -> completed state. Most tool pages are a thin call to it |
+| `ToolShell` | 44 | page frame: coloured top with links back, title, description and drawing |
 | `UploadZone` | 112 | drag-and-drop plus file picker, with the accept list and hint text |
-| `CompletedState` | 172 | download button (`DownloadButton`), inline preview for image/GIF results, the `details` table, Process another |
+| `CompletedState` | 152 | download button (`DownloadButton`), inline preview for image/GIF results, the `details` table, Process another. Scrolls itself into view after a long form |
+| `ErrorNote` | 21 | what went wrong, above the form of every tool. Scrolls itself into view (`lib/useBringIntoView.ts`, shared with `CompletedState`) |
+| `home/McpSection` | 297 | the MCP server on an iPad: the set-up written line by line with Copy buttons, and an example in an AI app. Upright with two tabs on phones. Change the commands here when the yogan-toolz-mcp README changes |
+| `HomeLink` | 24 | the site name in the header and footer: opens the homepage, or goes to its top when already there |
 | `ToolGrid` | 194 | the hub grids, grouped by category, with tinted tiles |
-| `Header` / `HubHeader` | 182 / 66 | global nav and per-hub heading |
+| `Header` / `SiteFooter` | 174 / 91 | the floating bar with all tools, and the footer |
+| `HubPage` / `Mast` / `Questions` | 32 / 44 / 35 | a hub page, the coloured top, the fold-out questions |
 | `ImageCropper` | 285 | the drag-a-region picker used by Crop image and Remove watermark |
 | `BeforeAfter` | 267 | slider comparison for the retouch tools |
 | `ZoomableImage` | 228 | pan and zoom on a result |
 | `PasswordField` | 94 | password entry with a show/hide toggle, wired to the in-memory store |
-| `LiquidBackground` | 42 | the aurora field |
 | `ui.tsx` | 223 | the control primitives: `Field`, `RadioRow`, `TextInput`, `Slider`, `Toggle`, `SubmitButton` |
 
 ### 7.4 The tool page contract

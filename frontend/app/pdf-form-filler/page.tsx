@@ -158,7 +158,7 @@ function FormControls({
         />
       </div>
 
-      <SubmitButton label="FILL FORM" busy={busy} onClick={() => run({ values, flatten })} />
+      <SubmitButton label="Fill form" busy={busy} onClick={() => run({ values, flatten })} />
     </>
   );
 }

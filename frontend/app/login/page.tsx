@@ -157,7 +157,7 @@ function LoginForm() {
               Continue with GitHub
             </button>
           </div>
-          <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-[0.14em] text-faint">
+          <div className="my-6 flex items-center gap-3 text-[13px] text-muted">
             <span className="h-px flex-1 bg-ink/10" />
             or with email
             <span className="h-px flex-1 bg-ink/10" />

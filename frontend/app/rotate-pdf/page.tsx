@@ -59,7 +59,7 @@ export default function RotatePdfPage() {
           )}
 
           <SubmitButton
-            label="ROTATE PDF"
+            label="Rotate PDF"
             busy={busy}
             disabled={scope === "some" && !pages.trim()}
             onClick={() =>

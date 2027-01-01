@@ -18,7 +18,7 @@ export default function PdfToPptPage() {
             Each slide holds a picture of its page, so it looks exactly like the
             PDF. Text on the slides cannot be edited. Up to 300 pages.
           </p>
-          <SubmitButton label="CONVERT TO PPT" busy={busy} onClick={() => run({})} />
+          <SubmitButton label="Convert to PPT" busy={busy} onClick={() => run({})} />
         </>
       )}
     />

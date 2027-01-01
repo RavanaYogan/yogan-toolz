@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import CompletedState from "@/components/CompletedState";
+import ErrorNote from "@/components/ErrorNote";
 import ToolShell from "@/components/ToolShell";
 import UploadStatus from "@/components/UploadStatus";
 import UploadZone from "@/components/UploadZone";
@@ -89,14 +90,7 @@ export default function JpgToPdfPage() {
       slug="jpg-to-pdf"
       description="Convert images to a PDF. Drag to set the page order."
     >
-      {error && (
-        <p
-          role="alert"
-          className="mb-6 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
-        >
-          {error}
-        </p>
-      )}
+      {error && <ErrorNote message={error} />}
 
       {result ? (
         <CompletedState result={result} onReset={reset} />
@@ -109,7 +103,7 @@ export default function JpgToPdfPage() {
           onFiles={upload.start}
         />
       ) : (
-        <div>
+        <div className="work">
           <p className="mb-4 text-sm text-muted">
             {images.length} {images.length === 1 ? "image" : "images"} · drag to reorder
           </p>
@@ -215,9 +209,9 @@ export default function JpgToPdfPage() {
             type="button"
             onClick={convert}
             disabled={busy || uploading}
-            className="mt-2 w-full rounded-lg bg-accent px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
+            className="mt-2 w-full btn-liquid px-8 py-4 text-lg font-semibold"
           >
-            {busy ? "Processing…" : "CONVERT TO PDF"}
+            {busy ? "Processing…" : "Convert to PDF"}
           </button>
         </div>
       )}

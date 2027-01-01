@@ -70,7 +70,7 @@ export default function SplitPdfPage() {
           )}
 
           <SubmitButton
-            label="SPLIT PDF"
+            label="Split PDF"
             busy={busy}
             disabled={mode === "ranges" && !pages.trim()}
             onClick={() =>

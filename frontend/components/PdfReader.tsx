@@ -103,7 +103,8 @@ export default function PdfReader() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
-  const [zoomIndex, setZoomIndex] = useState(2);
+  const [scale, setScale] = useState(1);
+  const frameRef = useRef<HTMLDivElement>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   const [busy, setBusy] = useState(false);
@@ -134,6 +135,9 @@ export default function PdfReader() {
       taskRef.current = task;
       setDoc(opened);
       setSizes(pageSizes);
+      // Start with the whole page in view, which on a phone means smaller than 100%.
+      const room = frameRef.current?.clientWidth ?? Infinity;
+      setScale(Math.min(1, room / Math.max(...pageSizes.map((size) => size.width))));
       setFileName(selected[0].name);
       setCurrentPage(1);
       setPageInput("1");
@@ -171,14 +175,15 @@ export default function PdfReader() {
     setFileName(null);
   }
 
-  const scale = ZOOM_STEPS[zoomIndex];
+  const smaller = ZOOM_STEPS.findLast((step) => step < scale - 0.01);
+  const larger = ZOOM_STEPS.find((step) => step > scale + 0.01);
 
   return (
-    <>
+    <div ref={frameRef}>
       {error && (
         <div
           role="alert"
-          className="mb-6 flex items-start gap-3 rounded-2xl bg-red-500/12 px-4 py-3.5 text-sm text-red-700 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
+          className="mb-6 flex items-start gap-3 rounded-2xl bg-red-50 px-4 py-3.5 text-sm text-red-800 dark:bg-red-950 dark:text-red-200 shadow-[inset_0_0_0_1px_rgb(248_113_113/0.35)]"
         >
           <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
           {error}
@@ -196,8 +201,8 @@ export default function PdfReader() {
         <div className="rise">
           {/* The bar rides on a fixed wrapper: .glass sets position: relative, which would cancel `fixed`. */}
           <div className="fixed inset-x-0 bottom-4 z-20 mx-auto w-[min(42rem,calc(100%-2rem))]">
-            <div className="glass flex flex-wrap items-center gap-3 p-3">
-              <p className="min-w-0 flex-1 truncate text-sm font-medium">{fileName}</p>
+            <div className="glass flex flex-wrap items-center gap-3 p-3 max-sm:justify-between">
+              <p className="min-w-0 flex-1 truncate text-sm font-medium max-sm:hidden">{fileName}</p>
               <label className="flex items-center gap-1.5 text-sm text-muted">
                 Page
                 <input
@@ -215,8 +220,8 @@ export default function PdfReader() {
                 <button
                   type="button"
                   aria-label="Zoom out"
-                  disabled={zoomIndex === 0}
-                  onClick={() => setZoomIndex((index) => Math.max(index - 1, 0))}
+                  disabled={!smaller}
+                  onClick={() => smaller && setScale(smaller)}
                   className="btn-ghost flex h-8 w-8 items-center justify-center disabled:opacity-40"
                 >
                   <Minus size={14} aria-hidden />
@@ -225,8 +230,8 @@ export default function PdfReader() {
                 <button
                   type="button"
                   aria-label="Zoom in"
-                  disabled={zoomIndex === ZOOM_STEPS.length - 1}
-                  onClick={() => setZoomIndex((index) => Math.min(index + 1, ZOOM_STEPS.length - 1))}
+                  disabled={!larger}
+                  onClick={() => larger && setScale(larger)}
                   className="btn-ghost flex h-8 w-8 items-center justify-center disabled:opacity-40"
                 >
                   <Plus size={14} aria-hidden />
@@ -244,7 +249,7 @@ export default function PdfReader() {
             </div>
           </div>
 
-          <div className="-mx-6 overflow-x-auto px-6 pb-24">
+          <div className="overflow-x-auto pb-24">
             {sizes.map((size, index) => (
               <PageView
                 key={`${fileName}-${index + 1}`}
@@ -258,6 +263,6 @@ export default function PdfReader() {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

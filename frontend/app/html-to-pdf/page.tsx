@@ -39,7 +39,7 @@ export default function HtmlToPdfPage() {
           </Field>
 
           <SubmitButton
-            label="CONVERT TO PDF"
+            label="Convert to PDF"
             busy={busy}
             onClick={() => run({ page_size: pageSize })}
           />

@@ -87,7 +87,7 @@ function Controls({
       </p>
 
       <SubmitButton
-        label="REMOVE BACKGROUND"
+        label="Remove background"
         busy={busy}
         disabled={colourInvalid}
         onClick={() =>

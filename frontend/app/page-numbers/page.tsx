@@ -37,7 +37,7 @@ export default function PageNumbersPage() {
           <Field label="Starting number">
             <TextInput ariaLabel="Starting number" type="number" value={start} onChange={setStart} />
           </Field>
-          <SubmitButton label="ADD PAGE NUMBERS" busy={busy}
+          <SubmitButton label="Add page numbers" busy={busy}
             onClick={() => run({ position, start_number: Number(start) })} />
         </>
       )}

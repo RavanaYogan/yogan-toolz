@@ -353,7 +353,7 @@ function Controls({
       </Field>
 
       <LocalVideoButton
-        label="TRIM VIDEO"
+        label="Trim video"
         busyVerb="Trimming"
         busy={busy}
         percent={trimPercent}

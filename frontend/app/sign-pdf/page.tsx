@@ -365,7 +365,7 @@ function SignControls({
       )}
 
       <SubmitButton
-        label="SIGN PDF"
+        label="Sign PDF"
         busy={busy || uploading}
         disabled={!signature || placements.length === 0}
         onClick={() => void sign()}

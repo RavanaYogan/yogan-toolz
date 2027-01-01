@@ -1,12 +1,16 @@
-import FileFinder from "@/components/home/FileFinder";
+import type { Metadata } from "next";
+
+import Questions from "@/components/Questions";
+import McpSection from "@/components/home/McpSection";
 import Story from "@/components/home/Story";
 import ToolDropdowns from "@/components/home/ToolDropdowns";
-import { brandFont } from "@/lib/brand-font";
-import { headlineFont, readingFont } from "@/lib/home-font";
 import { ACCOUNT_NOTE } from "@/lib/homeModes";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
 import { PUBLIC_TOOLS } from "@/lib/tools";
+
+/** The layout has the title and the description. The address is set here, so no other page claims to be the homepage. */
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const FAQ = [
   {
@@ -23,10 +27,6 @@ const FAQ = [
     question: "Can I edit a PDF online for free?",
     answer:
       "Yes. You can rotate pages, add page numbers, add a watermark, crop margins, reorder, delete or extract pages, and protect or unlock a PDF, all free.",
-  },
-  {
-    question: `Is ${SITE_NAME} a free alternative to iLovePDF and Smallpdf?`,
-    answer: `Yes. ${SITE_NAME} covers the everyday PDF jobs those services offer (compress, merge, split, convert, protect, unlock) plus image, video and audio tools, without a paid tier.`,
   },
   {
     question: "Are my files safe?",
@@ -84,39 +84,17 @@ export default function Home() {
   ];
 
   return (
-    <main
-      className="w-full"
-      style={
-        {
-          "--hs-head": headlineFont.style.fontFamily,
-          "--hs-body": readingFont.style.fontFamily,
-          "--hs-brand": brandFont.style.fontFamily,
-        } as React.CSSProperties
-      }
-    >
+    <main className="w-full">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
 
       <Story />
-      <FileFinder />
       <ToolDropdowns />
-
-      <section className="hs-band hs-faq" aria-labelledby="faq">
-        <div className="hs-wrap">
-          <h2 id="faq">Before you ask</h2>
-          <div>
-            {FAQ.map((entry, index) => (
-              <details key={entry.question} open={index === 0}>
-                <summary>{entry.question}</summary>
-                <p>{entry.answer}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <div className="hs-sign" aria-hidden>
-        <div className="hs-wrap">{SITE_NAME}</div>
-      </div>
+      <McpSection />
+      <Questions
+        title="Before you ask"
+        lead="What it costs, where your files go, and what it runs on."
+        questions={FAQ}
+      />
     </main>
   );
 }

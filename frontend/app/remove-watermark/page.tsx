@@ -107,7 +107,7 @@ function Controls({
       )}
 
       <SubmitButton
-        label="REMOVE WATERMARK"
+        label="Remove watermark"
         busy={busy}
         disabled={tooLarge}
         onClick={() => run({ ...region, radius, method })}

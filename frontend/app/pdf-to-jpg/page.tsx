@@ -78,7 +78,7 @@ export default function PdfToJpgPage() {
           </p>
 
           <SubmitButton
-            label="CONVERT TO IMAGES"
+            label="Convert to images"
             busy={busy}
             disabled={allPages === "some" && !pages.trim()}
             onClick={() =>

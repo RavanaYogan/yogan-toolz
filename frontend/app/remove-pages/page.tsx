@@ -27,7 +27,7 @@ export default function RemovePagesPage() {
             />
           </Field>
           <SubmitButton
-            label="REMOVE PAGES"
+            label="Remove pages"
             busy={busy}
             disabled={!pages.trim()}
             onClick={() => run({ pages })}

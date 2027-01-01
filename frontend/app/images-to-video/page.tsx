@@ -80,7 +80,7 @@ export default function ImagesToVideoPage() {
             </p>
           )}
           <SubmitButton
-            label="MAKE VIDEO"
+            label="Make video"
             busy={busy}
             disabled={images.length === 0 || audio.length === 0}
             onClick={() =>
