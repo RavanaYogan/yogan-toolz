@@ -17,7 +17,6 @@ export type Mode = {
   /** Backgrounds for the working chapters and for the dark ones. */
   paper: string;
   deep: string;
-  tick: string;
   /** The two ribbons on the first screen. */
   rib: [string, string];
   /** What the first screen says in plain search words. */
@@ -46,7 +45,6 @@ const PDF: Mode = {
   link: "#c62828",
   paper: "#f1e1e1",
   deep: "#4f1012",
-  tick: "#c62828",
   rib: ["#f4827a", "#9a1a1a"],
   kicker: "Free PDF tools online",
   hub: { label: "Open PDF tools", href: DOMAIN_META.pdf.href },
@@ -85,7 +83,6 @@ const IMAGES: Mode = {
   link: "#0b7350",
   paper: "#dfe8e5",
   deep: "#062f22",
-  tick: "#0b7350",
   rib: ["#5fc39a", "#064d36"],
   kicker: "Free image tools online",
   hub: { label: "Open image tools", href: DOMAIN_META.image.href },
@@ -121,7 +118,6 @@ const VIDEOS: Mode = {
   link: "#2444c0",
   paper: "#e1e3f1",
   deep: "#101c52",
-  tick: "#2444c0",
   rib: ["#869cf7", "#172d8c"],
   kicker: "Free video tools online",
   hub: { label: "Open video tools", href: DOMAIN_META.video.href },
@@ -157,7 +153,6 @@ const SOCIAL: Mode = {
   link: "#7d5000",
   paper: "#fff2c6",
   deep: "#3d2900",
-  tick: "#0b7350",
   rib: ["#fff1a6", "#f29b00"],
   kicker: "Free social media downloaders",
   hub: { label: "Open social tools", href: DOMAIN_META.social.href },

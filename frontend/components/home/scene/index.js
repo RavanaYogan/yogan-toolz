@@ -113,8 +113,9 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     },
     flatInk = (color) => new T.MeshBasicMaterial({ color, side: T.DoubleSide, toneMapped: false }),
     tickMat = flatInk("#c62828"),
+    edgeMat = flatInk("#ffffff"),
     tick = new T.Group(),
-    tickParts = [mesh(stroke(0.02), flatInk("#ffffff")), mesh(stroke(0), tickMat, [0, 0, 0.02])];
+    tickParts = [mesh(stroke(0.02), edgeMat), mesh(stroke(0), tickMat, [0, 0, 0.02])];
   tick.add(...tickParts);
   scene.add(tick);
   // The floor plate of the last chapter: a clock face with one mark per minute
@@ -571,9 +572,10 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
       m.material.emissiveIntensity = lerp(0.78, 0.6, hero);
       m.material.color.copy(colA).multiplyScalar(lerp(0.32, 0.55, hero));
     });
-    const wantInk = p > 4.55 && p < 5.6 ? md.tick : md.ink;
-    inkMat.color.lerp(colB.set(wantInk), k(8));
-    tickMat.color.set(md.tick);
+    inkMat.color.lerp(colB.set(md.ink), k(8));
+    tickMat.color.set(md.ink);
+    // White round the dark inks, dark round the yellow, which white would wash out
+    edgeMat.color.set(md.on);
     // Pen
     const tickT = S(5.07, 5.3, p),
       tickSize = phone ? 1.2 * base : 1.12,
