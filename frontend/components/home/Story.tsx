@@ -145,7 +145,7 @@ function useStory(root: RefObject<HTMLElement | null>, onBlocked: () => void) {
         // three.js is loaded here, after the words are on screen, and on no other page.
         const [{ createScene }] = await Promise.all([
           import("./scene"),
-          document.fonts.load(`400 40px ${fonts.head}`).catch(() => []),
+          document.fonts.load(`800 40px ${fonts.head}`).catch(() => []),
         ]);
         if (left) return;
         const made = await createScene({
@@ -222,7 +222,7 @@ export default function Story() {
           <Link href={current.hub.href} className="hs-btn hs-light">
             {current.hub.label}
           </Link>
-          <p className="hs-hint">Scroll to follow the file. Drag to turn it.</p>
+          <p className="hs-hint">Scroll to follow the file.</p>
         </div>
 
         {work.map(({ title, text, link }, index) => (

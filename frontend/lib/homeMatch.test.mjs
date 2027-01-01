@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { toolForLink, toolsForFile } from "./homeMatch.ts";
+import { toolForLink } from "./homeMatch.ts";
 
 test("a pasted link opens the tool that saves it", () => {
   const links = {
@@ -20,16 +20,4 @@ test("a link no tool can save finds nothing", () => {
   for (const link of ["", "hello", "https://example.com/reel/abc", "https://www.instagram.com/someone/"]) {
     assert.equal(toolForLink(link), null, link);
   }
-});
-
-test("a file is matched by its type, or by its name when the browser gives no type", () => {
-  const first = (name, type = "") => toolsForFile({ name, type })[0];
-  assert.equal(first("contract.pdf", "application/pdf"), "compress-pdf");
-  assert.equal(first("IMG_0001.HEIC"), "remove-background");
-  assert.equal(first("clip.mov", "video/quicktime"), "trim-video");
-  assert.equal(first("note.m4a"), "cut-audio");
-  assert.equal(first("book.epub", "application/epub+zip"), "epub-to-pdf");
-  assert.equal(first("photos.zip", "application/x-zip-compressed"), "zip-to-pdf");
-  assert.equal(first("table.csv", "text/csv"), "csv-to-pdf");
-  assert.equal(first("unknown.xyz"), "files-to-zip");
 });

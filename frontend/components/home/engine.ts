@@ -128,16 +128,17 @@ export class StoryEngine {
     this.resized.disconnect();
     this.wipe?.cancel();
     this.scene?.dispose();
-    for (const name of ["--hs-ink", "--hs-on", "--hs-link"]) document.documentElement.style.removeProperty(name);
+    for (const name of ["--hs-ink", "--hs-on", "--hs-link", "--hs-deep"]) document.documentElement.style.removeProperty(name);
   }
 
   /** The ink also colours the sections below and the footer, so it lives on the root element. */
   private paint(): void {
-    const { ink, on, link } = this.modes[this.story.mode];
+    const { ink, on, link, deep } = this.modes[this.story.mode];
     const { style } = document.documentElement;
     style.setProperty("--hs-ink", ink);
     style.setProperty("--hs-on", on);
     style.setProperty("--hs-link", link);
+    style.setProperty("--hs-deep", deep);
   }
 
   private follow = (): void => {

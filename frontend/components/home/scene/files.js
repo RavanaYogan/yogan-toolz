@@ -53,7 +53,7 @@ export function makePdf({ fonts }) {
     x.fillStyle = "#c62828";
     x.fillRect(0, 0, cw, 150);
     x.fillStyle = "#fff";
-    x.font = `400 60px ${fonts.head}`;
+    x.font = `800 58px ${fonts.head}`;
     x.fillText("Sample invoice", 64, 95);
     rows.forEach(([a, b, secret], i) => {
       const y = 265 + i * 112;
@@ -143,7 +143,6 @@ export function makePdf({ fonts }) {
   return {
     g,
     h: 3.3,
-    hint: "pdf",
     pages,
     draw,
     own,
@@ -169,6 +168,7 @@ export function makePdf({ fonts }) {
       });
       draw(red, sign);
       g.scale.setScalar(1 - thin * 0.2);
+      this.h = 3.3 * (1 - thin * 0.2);
       let tip = null;
       if (red > 0.01 && red < 0.99) {
         const n = Math.min(2, (red * 3) | 0),
@@ -176,6 +176,7 @@ export function makePdf({ fonts }) {
         tip = at(66 + (red * 3 - n) * 230, 265 + r * 112 + 36);
       } else if (sign > 0.01 && sign < 0.995) tip = at(...sig[(sign * 90) | 0]);
       this.tip = tip;
+      this.nib = red < 0.99 ? "#111111" : "#1f3fae";
     },
   };
 }
@@ -446,21 +447,24 @@ export function makeVideos({ shots, still }) {
   sc.add(mesh(new T.CylinderGeometry(0.06, 0.06, 0.12, 16).rotateX(Math.PI / 2), steel));
   sc.rotation.z = Math.PI / 2;
   g.add(sc);
+  let run = 0;
   return {
     g,
     h: 2.4,
-    update(p, t) {
+    update(p, t, dt) {
       const snip = S(0.9, 1.02, p),
         fall = S(1, 1.32, p),
         ring = S(2.66, 3.18, p),
         back = S(1.6, 2.35, p),
         tt = still.matches ? 0 : t;
+      // The strip runs on while it is flat and stands still once it is a loop
+      run += dt * (p > 1.5 && p < 2.5 ? -0.35 : 0.35) * (1 - ring);
       const off =
         p * 2.2 * (1 - S(1.5, 1.6, p)) +
         S(1.5, 1.6, p) * 3.4 -
         back * 5 +
-        S(2.5, 3.5, p) * 3 +
-        tt * (p > 1.5 && p < 2.5 ? -0.35 : 0.35);
+        S(2.5, 3.1, p) * 3 +
+        run;
       shape(a, 0, lerp(LA, LOOP, ring), good, off, ring, tt);
       shape(b, LA + fall * 0.15, LB, bad, tt * 0.35 * (p < 0.5 ? 1 : 0), 0, tt);
       b.position.set(fall * 1.1, -fall * 6, fall * 0.8);
@@ -473,7 +477,7 @@ export function makeVideos({ shots, still }) {
       const open = lerp(0.42, 0.03, snip) + Math.sin(t * 3) * 0.03 * (1 - snip);
       blades[0].rotation.z = -open;
       blades[1].rotation.z = open;
-      a.rotation.set(lerp(0, 0.22, ring), still.matches ? 0 : ring * t * 0.25, 0);
+      a.rotation.x = lerp(0, 0.22, ring);
       a.position.y = 0;
       a.scale.setScalar(lerp(1, 1.18, ring));
       this.tip = null;
@@ -653,7 +657,7 @@ export function makeSocial({ shots, fonts }) {
         load = S(1.08, 1.45, p);
       slip.visible = fly > 0.01 && fly < 0.98;
       slip.position.set(lerp(-4.2, 0.1, fly), lerp(1.6, 0.1, fly), lerp(2.6, 0.2, fly));
-      slip.rotation.set(0.1, lerp(0.9, 0, fly), lerp(-0.35, 0, fly));
+      slip.rotation.set(0.1, lerp(0.3, 0, fly), lerp(-0.2, 0, fly));
       slip.scale.setScalar(lerp(1, 0.55, S(0.7, 1, fly)));
       screen(load);
       phone.rotation.y = -S(1.5, 2, p) * 0.32;
@@ -667,7 +671,7 @@ export function makeSocial({ shots, fonts }) {
           lerp(0, Y, q) + Math.sin(t * 1.2 + o.i * 2) * 0.05 * q,
           lerp(-0.12, Z, q),
         );
-        o.rotation.set(0, (1 - q) * 1.2 - X * 0.1, q * (X > 0 ? -0.07 : 0.07));
+        o.rotation.set(0, (1 - q) * 0.3 - X * 0.1, q * (X > 0 ? -0.07 : 0.07));
         o.scale.setScalar(lerp(0.6, 1, q));
       });
       this.tip = null;

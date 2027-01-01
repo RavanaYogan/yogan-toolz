@@ -1,8 +1,6 @@
-import FileFinder from "@/components/home/FileFinder";
+import Questions from "@/components/Questions";
 import Story from "@/components/home/Story";
 import ToolDropdowns from "@/components/home/ToolDropdowns";
-import { brandFont } from "@/lib/brand-font";
-import { headlineFont, readingFont } from "@/lib/home-font";
 import { ACCOUNT_NOTE } from "@/lib/homeModes";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { HOSTED, RETENTION_MINUTES, SITE_NAME } from "@/lib/site";
@@ -84,39 +82,16 @@ export default function Home() {
   ];
 
   return (
-    <main
-      className="w-full"
-      style={
-        {
-          "--hs-head": headlineFont.style.fontFamily,
-          "--hs-body": readingFont.style.fontFamily,
-          "--hs-brand": brandFont.style.fontFamily,
-        } as React.CSSProperties
-      }
-    >
+    <main className="w-full">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
 
       <Story />
-      <FileFinder />
       <ToolDropdowns />
-
-      <section className="hs-band hs-faq" aria-labelledby="faq">
-        <div className="hs-wrap">
-          <h2 id="faq">Before you ask</h2>
-          <div>
-            {FAQ.map((entry, index) => (
-              <details key={entry.question} open={index === 0}>
-                <summary>{entry.question}</summary>
-                <p>{entry.answer}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <div className="hs-sign" aria-hidden>
-        <div className="hs-wrap">{SITE_NAME}</div>
-      </div>
+      <Questions
+        title="Before you ask"
+        lead="What it costs, where your files go, and what it runs on."
+        questions={FAQ}
+      />
     </main>
   );
 }

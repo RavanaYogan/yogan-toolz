@@ -62,42 +62,59 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     },
     () => {},
   );
-  const tickCurve = new T.CatmullRomCurve3(
-    [
-      [-0.85, 0.05],
-      [-0.6, -0.18],
-      [-0.28, -0.55],
-      [0.1, 0.1],
-      [0.55, 0.75],
-      [1.05, 1.25],
-    ].map(([a, b]) => new T.Vector3(a, b, 0)),
-    false,
-    "catmullrom",
-    0.25,
-  );
-  // A flat brush stroke with a white edge, like a sticker: thin start, heavy corner, tapered end
-  const TN = 90,
-    stroke = (grow) => {
+  // The tick: one brush stroke, pointed at both ends. Its upper and lower edges are drawn apart and meet at the points.
+  const TN = 96,
+    TURN = 30,
+    bend = (a, b, c, t) => [0, 1].map((k) => a[k] * (1 - t) ** 2 + 2 * b[k] * t * (1 - t) + c[k] * t * t),
+    START = [-0.98, 0.1],
+    END = [1.3, 1.5],
+    edge = (c1, corner, c2) =>
+      Array.from({ length: TN + 1 }, (_, i) =>
+        i <= TURN ? bend(START, c1, corner, i / TURN) : bend(corner, c2, END, (i - TURN) / (TN - TURN)),
+      ),
+    upper = edge([-0.56, 0.02], [-0.27, -0.34], [0.26, 0.66]),
+    lower = edge([-0.66, -0.34], [-0.25, -0.88], [0.46, 0.3]);
+  /** Push an edge out by `grow`, to the left (1) or the right (-1) of the way the stroke runs. */
+  function outset(line, grow, side) {
+    const way = (i) => {
+      const [a, b] = [line[i], line[i + 1]],
+        d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+    };
+    return line.map(([x, y], i) => {
+      const a = way(Math.max(0, i - 1)),
+        b = way(Math.min(TN - 1, i));
+      // The points stay points: they move out along the stroke, not across it.
+      if (i === 0) return [x - b[0] * grow * 2.6, y - b[1] * grow * 2.6];
+      if (i === TN) return [x + a[0] * grow * 2.6, y + a[1] * grow * 2.6];
+      const nx = -(a[1] + b[1]) * side,
+        ny = (a[0] + b[0]) * side,
+        k = (2 * grow) / Math.max(1, nx * nx + ny * ny);
+      return [x + nx * k, y + ny * k];
+    });
+  }
+  const stroke = (grow) => {
       const g = new T.PlaneGeometry(1, 1, TN, 1),
         P = g.attributes.position,
-        at = new T.Vector3(),
-        way = new T.Vector3();
+        top = outset(upper, grow, 1),
+        low = outset(lower, grow, -1);
+      // Both edges must end on the same point, or the tip would be blunt.
+      for (const i of [0, TN]) top[i] = low[i] = [0, 1].map((k) => (top[i][k] + low[i][k]) / 2);
       for (let i = 0; i <= TN; i++) {
-        const u = i / TN;
-        tickCurve.getPoint(u, at);
-        tickCurve.getTangent(u, way);
-        const round = Math.sqrt(1 - clamp(Math.max(1 - u / 0.06, (u - 0.95) / 0.05)) ** 2),
-          w =
-            (0.08 + 0.13 * S(0, 0.34, u) * (1 - 0.6 * S(0.45, 1, u))) * round + grow * Math.min(1, round * 2);
-        P.setXYZ(i, at.x - way.y * w, at.y + way.x * w, 0);
-        P.setXYZ(i + TN + 1, at.x + way.y * w, at.y - way.x * w, 0);
+        P.setXYZ(i, ...top[i], 0);
+        P.setXYZ(i + TN + 1, ...low[i], 0);
       }
       return g;
+    },
+    /** Where the pen is when a share `t` of the tick is drawn. */
+    strokeAt = (t) => {
+      const i = Math.round(clamp(t) * TN);
+      return [0, 1].map((k) => (upper[i][k] + lower[i][k]) / 2);
     },
     flatInk = (color) => new T.MeshBasicMaterial({ color, side: T.DoubleSide, toneMapped: false }),
     tickMat = flatInk("#c62828"),
     tick = new T.Group(),
-    tickParts = [mesh(stroke(0.065), flatInk("#ffffff")), mesh(stroke(0), tickMat, [0, 0, 0.02])];
+    tickParts = [mesh(stroke(0.02), flatInk("#ffffff")), mesh(stroke(0), tickMat, [0, 0, 0.02])];
   tick.add(...tickParts);
   scene.add(tick);
   // The floor plate of the last chapter: a clock face with one mark per minute
@@ -360,31 +377,59 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     cam.aspect = W / H;
     cam.updateProjectionMatrix();
     half = Math.tan(Math.PI / 12) * 12 * cam.aspect;
-    phone = W <= 820;
+    // A phone on its side has no room above or below the words, so it gets the wide layout
+    phone = W <= 820 && H > 520;
+    measure();
     wake();
   }
-  // x as a share of half the width, y, scale, turn, tilt
-  const POSE = [
-    [0.47, 0.02, 1, -0.5, 0.08],
-    [0.46, 0, 1, -0.28, 0.05],
-    [0.45, 0, 1.03, 0.22, 0.02],
-    [0.46, -0.05, 1, -0.3, 0.05],
-    [0.46, 0, 0.9, 0.35, 0],
-    [-0.44, 0, 0.95, 0.3, 0.03],
-    [0.46, 0.5, 0.74, -0.3, 0.04],
-  ];
-  const pose = (p) => {
+  /**
+   * On a phone the words are on top and the file goes in the space they leave, which depends on the screen,
+   * the mode and the font. Per chapter: the middle of that space and its height, in the units of the scene.
+   */
+  let room = [];
+  function measure() {
+    if (!phone || !H) return;
+    const unit = (2 * Math.tan(Math.PI / 12) * cam.position.z) / H;
+    room = [...stage.querySelectorAll("[data-chapter]")].map((chapter, i) => {
+      const words = [...chapter.children].filter((o) => !o.matches(".hs-hint") && o.offsetHeight),
+        top = Math.max(...words.map((o) => o.offsetTop + o.offsetHeight)) + 16,
+        // The hint stands at the bottom of the first screen, the small mode switch on the others
+        bottom = H - (i ? 82 : 48),
+        tall = Math.max(bottom - top, H * 0.2);
+      return [(H / 2 - (bottom - tall / 2)) * unit, tall * unit];
+    });
+  }
+  const roomAt = (p) => {
     const i = Math.min(5, Math.floor(p)),
       t = p >= 6 ? 1 : S(0.25, 0.75, p - i);
+    return room[i].map((a, k) => lerp(a, room[i + 1][k], t));
+  };
+  // x as a share of half the width, y, scale, turn, tilt
+  const POSE = [
+    [0.44, 0.02, 1.08, -0.5, 0.08],
+    [0.44, 0, 1.1, -0.28, 0.05],
+    [0.43, 0, 1.16, 0.22, 0.02],
+    [0.44, -0.05, 1.12, -0.3, 0.05],
+    [0.46, 0, 0.9, 0.35, 0],
+    [-0.46, 0.04, 0.95, 0.3, 0.03],
+    [0.46, 0.5, 0.74, -0.3, 0.04],
+  ];
+  // While it is checked the file fills its side of the screen. The wide ones have less room to grow, above all on a phone.
+  const CHECK = { pdf: [1.62, 1.5], images: [1.18, 1.08], videos: [1.42, 1.3], social: [1.14, 1] };
+  // The magnifier, the tick and the pen that draws it stay in front of everything, the macaw's wings too.
+  // `near` shrinks what stands there, so it looks the size and sits where it would at the file.
+  const FRONT = 3.9,
+    near = (z) => 1 - z / cam.position.z;
+  const pose = (p) => {
+    const i = Math.min(5, Math.floor(p)),
+      // The last move waits until the tick is drawn.
+      t = p >= 6 ? 1 : i === 5 ? S(0.34, 0.78, p - i) : S(0.25, 0.75, p - i);
     return POSE[i].map((a, k) => lerp(a, POSE[i + 1][k], t));
   };
 
   // ---------- input ----------
   let mx = 0,
     my = 0,
-    turn = 0,
-    vel = 0,
-    drag = null,
     signing = false;
   const ray = new T.Raycaster(),
     M = new T.Vector2();
@@ -405,7 +450,6 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
   on(stage, "pointerdown", (e) => {
     if (e.target.closest("a,button,input,form")) return;
     signing = signAt(e, true);
-    if (!signing) drag = e.clientX;
   });
   on(
     window,
@@ -414,18 +458,12 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
       mx = (e.clientX / innerWidth) * 2 - 1;
       my = (e.clientY / innerHeight) * 2 - 1;
       if (signing) signAt(e, false);
-      else if (drag !== null) {
-        vel = (e.clientX - drag) * 0.009;
-        turn += vel;
-        drag = e.clientX;
-      }
       wake();
     },
     { passive: true },
   );
   for (const n of ["pointerup", "pointercancel"])
     on(window, n, () => {
-      drag = null;
       signing = false;
     });
 
@@ -440,8 +478,7 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     clock = 0,
     raf = 0,
     seen = true,
-    px = null,
-    lastP = story.p;
+    px = null;
   const Q = new T.Object3D(),
     V = new T.Vector3(),
     colA = new T.Color(),
@@ -459,13 +496,7 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     sp += ((calm ? Math.round(story.p * 4) / 4 : story.p) - sp) * k(9);
     sx += (mx - sx) * k(4);
     sy += (my - sy) * k(4);
-    if (drag === null) {
-      turn += vel;
-      vel *= Math.exp(-4 * dt);
-      if (Math.abs(story.p - lastP) > 0.0005) turn *= Math.exp(-3 * dt);
-    }
-    lastP = story.p;
-    // Switching: the old file spins away, the new one spins in
+    // Switching: the old file sinks away, the new one comes up
     if (want !== shown) {
       swap = calm ? 0 : swap - dt * 3.1;
       // The macaw may still be on its way
@@ -484,23 +515,30 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
       t = calm ? 0 : clock,
       burst = 1 - swap,
       e = swap < 1 && want === shown ? 1 - (1 - swap) ** 3 * Math.cos(swap * 5) : swap * swap;
-    const [fx, fy, fs, ry, rx] = pose(p),
-      soc = shown === "social";
+    const [fx, fy, posed, ry, rx] = pose(p),
+      soc = shown === "social",
+      big = lerp(1, CHECK[shown][phone ? 1 : 0], S(4.3, 4.75, p) * (1 - S(5.42, 5.76, p))),
+      fs = posed * big;
     // File
     const away = soc ? 0 : S(3.5, 3.78, p) * (1 - S(4.25, 4.55, p)),
       cx = phone ? (shown === "images" ? -0.1 * S(2.4, 2.8, p) : 0) : fx * half,
-      base = phone ? Math.min(0.66, half / 2.7) : Math.min(1, half / 4.6);
-    const cy = phone ? lerp(shown === "pdf" ? -1.55 : -1.35, -1.05, S(0.3, 0.7, p)) : fy;
+      [midY, tall] = phone ? roomAt(p) : [fy, 0],
+      // The plate under the file in the last chapter takes room too
+      onPlate = S(5.5, 5.8, p),
+      base = phone
+        ? Math.min(1, half / 2.7, tall / (f.h * fs * 1.08 + onPlate * 1.5))
+        : Math.min(1, half / 4.6);
+    const cy = phone ? midY + onPlate * 0.7 * base : midY;
     f.g.visible = swap > 0.01 && away < 0.98;
-    holder.position.set(cx, cy + (calm ? 0 : Math.sin(t * 0.9) * 0.05) - away * 1.2, -away * 5);
+    holder.position.set(cx, cy + (calm ? 0 : Math.sin(t * 0.9) * 0.05) - away * 1.2 - burst * 0.9, -away * 5);
     holder.scale.setScalar(
       Math.max(0.001, fs * base * (shown === "images" ? 1.06 : 1) * clamp(e, 0, 1.15) * (1 - away * 0.7)),
     );
-    const spin = (want === shown ? 1 : -1) * burst * Math.PI * 1.3;
+    // Files lean with the mouse for depth. They never turn round.
     holder.rotation.set(
       rx + sy * 0.07,
-      ry + sx * 0.13 + turn + spin + (calm ? 0 : Math.sin(t * 0.6) * 0.05) + away * 1.5,
-      (p < 0.5 ? 0.07 * (1 - S(0.2, 0.5, p)) : 0) + burst * 0.4,
+      ry + sx * 0.13 + (calm ? 0 : Math.sin(t * 0.6) * 0.05),
+      p < 0.5 ? 0.07 * (1 - S(0.2, 0.5, p)) : 0,
     );
     f.update(p, t, calm ? 0 : dt);
     const floor = cy - (f.h / 2) * base * fs - (phone ? 0.12 : 0.2);
@@ -509,7 +547,7 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     dis.uMid.value = holder.position.y;
     dis.uH.value = f.h * holder.scale.y * 1.15;
     shade.position.set(cx, floor + 0.02, -0.6);
-    shade.scale.setScalar(base * (1 - away) * swap + 0.001);
+    shade.scale.setScalar(base * big * (1 - away) * swap + 0.001);
     shade.material.opacity =
       0.42 * (1 - S(5.45, 5.6, p)) * (1 - S(0.3, 0.7, p) * (1 - S(1.1, 1.4, p)) * (shown === "pdf" ? 1 : 0));
     // Silk ribbons: unroll behind the file on arrival, run out and come back in the new colour on a switch
@@ -537,12 +575,15 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     inkMat.color.lerp(colB.set(wantInk), k(8));
     tickMat.color.set(md.tick);
     // Pen
-    const tickT = S(5.02, 5.3, p),
-      vis = p < 0.75 || f.tip || (p > 4.85 && p < 5.55);
-    let tx = cx + (phone ? 0.35 : 0.55),
-      ty = cy - (phone ? 1.05 : 1.75),
-      tz = 1.9,
-      ps = phone ? 0.55 : 0.95;
+    const tickT = S(5.07, 5.3, p),
+      tickSize = phone ? 1.2 * base : 1.12,
+      tickX = cx + (phone ? 0.76 * base : 0.95),
+      tickY = cy - (phone ? 0.9 * base : 0.75),
+      vis = p < 0.75 || f.tip || (p > 4.95 && p < 5.55);
+    let tx = cx + (phone ? 0.64 * base : 0.55),
+      ty = cy - (phone ? 1.7 * base : 1.75),
+      tz = phone ? 1.2 : 1.9,
+      ps = phone ? base : 0.95;
     if (p < 0.75) {
       ty -= S(0.3, 0.7, p) * 6;
     } else if (f.tip) {
@@ -555,14 +596,16 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
       tz = V.z;
       ps *= 0.95;
     } else if (p > 4.5) {
-      tickCurve.getPoint(Math.max(0.001, tickT), V);
-      const q = phone ? 0.62 : 1;
-      tx = tick.position.x + V.x * q;
-      ty = tick.position.y + V.y * q - (1 - S(4.9, 5.05, p)) * 4 + S(5.32, 5.5, p) * 5;
-      tz = 2.25;
+      // In from below once the magnifier has left, out over the top when the tick is done
+      const [u, v] = strokeAt(tickT);
+      tz = FRONT + 0.04;
+      tx = (tickX + u * tickSize) * near(tz);
+      ty = (tickY + v * tickSize - (1 - S(4.99, 5.07, p)) * 6 + S(5.31, 5.48, p) * 7) * near(tz);
+      ps *= near(tz) * 1.15;
     } else ty -= 6;
     px ||= { x: tx, y: ty - 5, z: tz };
-    const pk = k(f.tip ? 22 : 11);
+    // While it draws the tick the pen must sit exactly on the end of the stroke, however fast the page scrolls
+    const pk = p > 4.6 ? 1 : k(f.tip ? 22 : 11);
     px.x += (tx - px.x) * pk;
     px.y += (ty - px.y) * pk;
     px.z += (tz - px.z) * pk;
@@ -573,26 +616,39 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     if (penModel) {
       const others = Object.values(modes).filter((m) => m.id !== want);
       penModel.keys.forEach((key, i) => key.color.lerp(colB.set((others[i] ?? modes[want]).ink), k(10)));
+      // The point carries the colour it is writing in
+      if (f.tip) penModel.nibInk.color.set(f.nib);
+      else penModel.nibInk.color.copy(inkMat.color);
     }
-    pen.rotation.y = (calm ? 0 : Math.sin(t) * 0.1) + burst * 5;
+    pen.rotation.y = calm ? 0 : Math.sin(t) * 0.1;
     // Check
-    tick.position.set(cx + (phone ? 0.5 : 0.95), cy + (phone ? -0.55 : -0.85), 2.2);
-    tick.scale.setScalar(phone ? 0.62 : 1);
-    tick.visible = tickT > 0.005 && p < 5.56;
-    for (const part of tickParts) part.geometry.setDrawRange(0, Math.floor(tickT * TN) * 6);
-    const lt = S(4.62, 5.02, p),
-      lv = S(4.52, 4.64, p) * (1 - S(5.02, 5.14, p));
-    loupe.visible = lv > 0.01;
-    loupe.scale.setScalar(Math.max(0.001, lv * (phone ? 0.62 : 1)));
-    loupe.position.set(cx + Math.sin(lt * 9) * 0.75 * base, cy + lerp(1.15, -1.1, lt) * base, 1.9);
-    loupe.rotation.set(-0.15, 0.25, 0);
+    tick.position.set(tickX * near(FRONT), tickY * near(FRONT), FRONT);
+    tick.scale.setScalar(tickSize * near(FRONT));
+    // It is wiped off from its start, in the direction it was drawn
+    const drawn = Math.round(tickT * TN),
+      wiped = Math.round(S(5.4, 5.54, p) * TN);
+    tick.visible = drawn > wiped;
+    for (const part of tickParts) part.geometry.setDrawRange(wiped * 6, (drawn - wiped) * 6);
+    // The magnifier comes in from the left, looks the file over and is gone again before the pen arrives
+    const lt = S(4.58, 4.88, p),
+      out = 1 - S(4.48, 4.62, p) * (1 - S(4.86, 4.98, p)),
+      reach = base * big * 0.72;
+    loupe.visible = out < 0.99;
+    loupe.scale.setScalar((phone ? 1.25 * base : 1.2) * near(FRONT));
+    loupe.position.set(
+      lerp(cx + Math.sin(lt * 9) * 0.6 * reach, -half - 2.6, out) * near(FRONT),
+      (cy + lerp(1.25, -1.1, lt) * reach + out * 0.5) * near(FRONT),
+      FRONT,
+    );
+    loupe.rotation.set(-0.15, 0.25, out * 0.5);
     // The plate rises under the file, then loses a mark every minute
     const pv = S(5.5, 5.74, p),
       left = 1 - gone;
     plate.visible = pv > 0.01;
     if (plate.visible) {
-      plate.position.set(cx, floor - (1 - pv) * 3, 0);
-      plate.rotation.set(0.3 + sy * 0.03, (1 - pv) * 1.4 + turn * 0.5, 0);
+      // It comes up where the file is going, not where the file still is
+      plate.position.set(phone ? 0 : POSE[6][0] * half, floor - (1 - pv) * 3, 0);
+      plate.rotation.set(0.3 + sy * 0.03, sx * 0.05, 0);
       plate.scale.setScalar(base * (phone ? 1.02 : 1));
       colB.set(modes[shown].deep).lerp(white, 0.13);
       plateMat.color.copy(colB);
@@ -644,19 +700,19 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
       if (!m.visible) continue;
       m.d.forEach((d, i) => {
         const out = 1 + burst * 1.6 + S(0.1, 0.6, p) * 0.8,
-          q = phone ? 0.62 : 1;
+          q = phone ? 1.12 * base : 1;
         Q.position.set(
           cx + d[0] * out * q + sx * d[2] * 0.12,
           cy + d[1] * out * q + Math.sin(t * 0.8 + d[3]) * 0.12 - sy * d[2] * 0.1,
           d[2],
         );
-        Q.rotation.set(d[3] + t * 0.35, d[3] * 2 + t * 0.28 + burst * 4, d[3]);
+        Q.rotation.set(d[3] + Math.sin(t * 0.5 + d[3]) * 0.22, d[3] * 2 + Math.sin(t * 0.4 + d[3] * 2) * 0.22, d[3]);
         Q.scale.setScalar(
           d[4] *
             v *
             q *
             (phone
-              ? 1 - S(cy + 0.9, cy + 1.3, Q.position.y)
+              ? 1 - S(cy + tall / 2 - 0.3, cy + tall / 2, Q.position.y)
               : S(cx - 2.9, cx - 2.3, Q.position.x) * (1 - S(1.7, 2.1, Q.position.y))),
         );
         Q.updateMatrix();
@@ -685,12 +741,12 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     }
     for (const n in vids) if ((n !== shown || !play) && !vids[n].v.paused) vids[n].v.pause();
     if (screenG.visible) {
-      const q = phone ? Math.min(0.72, (half * 1.86) / 4.8) : Math.min(1.2, half / 4.5);
+      const q = phone ? Math.min((half * 1.86) / 4.8, tall / 3.5) : Math.min(1.2, half / 4.5);
       screenG.scale.setScalar(Math.max(0.001, sv * q));
-      screenG.position.set(phone ? 0 : half * 0.42, (phone ? -0.75 : 0) - (1 - sv) * 2, 0);
+      screenG.position.set(phone ? 0 : half * 0.42, (phone ? midY : 0) - (1 - sv) * 2, 0);
       screenG.rotation.set(
         0.04 + sy * 0.05,
-        -0.3 * (phone ? 0.5 : 1) + sx * 0.12 + turn * 0.4 + (1 - sv) * 1.8,
+        -0.3 * (phone ? 0.5 : 1) + sx * 0.12,
         0,
       );
     }
@@ -710,6 +766,7 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
   const sizedBy = new ResizeObserver(size);
   sizedBy.observe(stage);
   on(document, "visibilitychange", wake);
+  document.fonts.ready.then(measure);
   inkMat.color.set(modes[shown].ink);
   file(shown).g.visible = true;
   let gone3d = false;
@@ -741,7 +798,8 @@ export async function createScene({ stage, holderElement, story, modes, fonts, o
     update(modeChanged) {
       if (modeChanged) {
         want = story.mode;
-        vel = 0;
+        // The new words are on the page by the next frame
+        requestAnimationFrame(measure);
       }
       if (seen || modeChanged) wake();
     },

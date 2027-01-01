@@ -39,8 +39,8 @@ export default function ToolDropdowns() {
   });
 
   return (
-    <section className="hs-band hs-tools" aria-labelledby="hs-tools">
-      <div className="hs-wrap">
+    <section className="band hs-tools" aria-labelledby="hs-tools">
+      <div className="wrap">
         <div className="hs-tools-head">
           <h2 id="hs-tools">All {AVAILABLE.length} tools</h2>
           <input
@@ -67,7 +67,7 @@ export default function ToolDropdowns() {
             const tools = toolsInDomain(domain).filter((tool) => tool.available);
             const { label, title, href } = DOMAIN_META[domain];
             return (
-              <details key={domain} name="hs-tools" style={{ "--c": COLOURS[domain] } as React.CSSProperties}>
+              <details key={domain} className="fold" name="hs-tools" style={{ "--c": COLOURS[domain] } as React.CSSProperties}>
                 <summary>
                   {label}
                   <span>
